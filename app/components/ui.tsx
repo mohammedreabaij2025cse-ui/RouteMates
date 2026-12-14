@@ -1,0 +1,155 @@
+import type { ReactNode } from "react";
+
+export const ui = {
+  input:
+    "w-full rounded-xl border border-[#E5EAF2] bg-white px-3.5 py-2.5 text-sm text-[#172033] shadow-xs outline-none transition placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-[#64748B]",
+  select:
+    "w-full rounded-xl border border-[#E5EAF2] bg-white px-3.5 py-2.5 text-sm text-[#172033] shadow-xs outline-none transition focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-[#64748B]",
+  label: "mb-1.5 block text-sm font-medium text-[#172033]",
+  buttonPrimary:
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] disabled:cursor-not-allowed disabled:opacity-55",
+  buttonNavy:
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#101B35] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1A2B52] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] disabled:cursor-not-allowed disabled:opacity-55",
+  buttonSecondary:
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#E5EAF2] bg-white px-4 py-2.5 text-sm font-semibold text-[#172033] shadow-xs transition hover:border-slate-300 hover:bg-[#F7F9FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] disabled:cursor-not-allowed disabled:opacity-55",
+  buttonSuccess:
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-55",
+  buttonDanger:
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:border-red-300 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-55",
+  buttonDangerSolid:
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-55",
+} as const;
+
+type Tone = "neutral" | "info" | "success" | "warning" | "danger";
+
+const badgeTones: Record<Tone, string> = {
+  neutral: "border-[#E5EAF2] bg-slate-100 text-[#475569]",
+  info: "border-blue-200 bg-blue-50 text-[#2563EB]",
+  success: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  warning: "border-amber-200 bg-amber-50 text-amber-800",
+  danger: "border-red-200 bg-red-50 text-red-700",
+};
+
+export function StatusBadge({
+  tone = "neutral",
+  children,
+  className = "",
+}: {
+  tone?: Tone;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeTones[tone]} ${className}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+const alertTones: Record<Tone, string> = {
+  neutral: "border-[#E5EAF2] bg-slate-50 text-[#172033]",
+  info: "border-blue-200 bg-blue-50/80 text-blue-900",
+  success: "border-emerald-200 bg-emerald-50/90 text-emerald-900",
+  warning: "border-amber-200 bg-amber-50/90 text-amber-900",
+  danger: "border-red-200 bg-red-50/90 text-red-800",
+};
+
+export function Alert({
+  tone = "info",
+  role,
+  children,
+  className = "",
+}: {
+  tone?: Tone;
+  role?: "alert" | "status";
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      role={role}
+      aria-live={role ? "polite" : undefined}
+      className={`rounded-xl border px-4 py-3 text-sm leading-6 ${alertTones[tone]} ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function Card({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`rounded-2xl border border-[#E5EAF2] bg-white shadow-xs ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function PageHeader({
+  eyebrow,
+  title,
+  description,
+  actions,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="flex flex-col gap-4 border-b border-[#E5EAF2] pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        {eyebrow && (
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#2563EB]">
+            {eyebrow}
+          </p>
+        )}
+        <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#101B35] sm:text-3xl">
+          {title}
+        </h1>
+        {description && (
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#64748B] sm:text-base">
+            {description}
+          </p>
+        )}
+      </div>
+      {actions && <div className="shrink-0">{actions}</div>}
+    </header>
+  );
+}
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon?: ReactNode;
+  title: string;
+  description: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-white px-6 py-10 text-center">
+      {icon && (
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#F7F9FC] text-[#64748B]">
+          {icon}
+        </div>
+      )}
+      <h3 className="text-base font-semibold text-[#101B35]">{title}</h3>
+      <p className="mx-auto mt-1.5 max-w-md text-sm text-[#64748B]">
+        {description}
+      </p>
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
