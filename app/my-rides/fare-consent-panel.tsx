@@ -12,6 +12,7 @@ import {
   consentToRideFare,
   manageDetourDecision,
   publishRideFareQuote,
+  reviseRideTotalFare,
   startRide,
   type FareWorkflowState,
 } from "@/lib/actions/rides";
@@ -71,6 +72,8 @@ export function FareConsentPanel({
   rideId,
   rideStatus,
   isHosted,
+  estimatedTotalFare,
+  expectedFareRevision,
   quote,
   quoteLoadError = false,
   detourReviews = [],
@@ -78,12 +81,18 @@ export function FareConsentPanel({
   rideId: string;
   rideStatus: string;
   isHosted: boolean;
+  estimatedTotalFare?: number;
+  expectedFareRevision?: number | null;
   quote: FareQuoteView | null;
   quoteLoadError?: boolean;
   detourReviews?: HostDetourReviewItem[];
 }) {
   const [publishState, publishAction, isPublishing] = useActionState(
     publishRideFareQuote,
+    initialState
+  );
+  const [reviseState, reviseAction, isRevising] = useActionState(
+    reviseRideTotalFare,
     initialState
   );
   const [detourState, detourAction, isDecidingDetour] = useActionState(
@@ -164,6 +173,73 @@ export function FareConsentPanel({
 
       <ActionMessage state={publishState} />
       <ActionMessage state={detourState} />
+
+      {isHosted && canManageRide && (
+        <form
+          action={reviseAction}
+          className="mt-4 rounded-xl border border-[#E5EAF2] bg-white p-4"
+        >
+          <input type="hidden" name="rideId" value={rideId} />
+          <input
+            type="hidden"
+            name="expectedRevision"
+            value={String(expectedFareRevision ?? quote?.fareRevision ?? 1)}
+          />
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <label
+              htmlFor={`revise-total-fare-${rideId}`}
+              className="text-xs font-semibold uppercase tracking-wide text-[#101B35]"
+            >
+              Revise total vehicle fare
+            </label>
+            {typeof estimatedTotalFare === "number" && (
+              <span className="text-xs text-[#64748B]">
+                Current total:{" "}
+                <strong className="font-semibold text-[#101B35]">
+                  {currencyFormatter.format(estimatedTotalFare)}
+                </strong>
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+            Enter the updated cab or auto booking total for the whole vehicle
+            (not an individual passenger share). Participant contributions will
+            be recalculated, and passengers with a higher share may need to
+            review and consent again.
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              id={`revise-total-fare-${rideId}`}
+              name="estimatedTotalFare"
+              type="number"
+              min="0"
+              max="1000000"
+              step="0.01"
+              required
+              disabled={isRevising}
+              defaultValue={
+                typeof estimatedTotalFare === "number"
+                  ? String(estimatedTotalFare)
+                  : ""
+              }
+              className={`${ui.input} sm:max-w-[180px]`}
+            />
+            <button
+              type="submit"
+              disabled={isRevising}
+              aria-busy={isRevising}
+              className={ui.buttonSecondary}
+            >
+              {isRevising ? (
+                <LoadingIndicator message="Updating fare..." variant="inline" />
+              ) : (
+                "Update Total Fare"
+              )}
+            </button>
+          </div>
+          <ActionMessage state={reviseState} />
+        </form>
+      )}
 
       {isHosted && detourReviews.length > 0 && (
         <div className="mt-4 space-y-3">

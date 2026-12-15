@@ -21,6 +21,7 @@ import {
   type FareQuoteView,
 } from "@/lib/fare/quote-view";
 import { CancelRideButton } from "./cancel-ride-button";
+import { MyRidesRealtimeSync } from "./my-rides-realtime-sync";
 import {
   FareConsentPanel,
   type HostDetourReviewItem,
@@ -45,6 +46,7 @@ type DisplayRide = RideSummary & {
   activeMemberCount: number;
   fareQuote: FareQuoteView | null;
   fareQuoteLoadError: boolean;
+  expectedFareRevision: number | null;
   detourReviews: HostDetourReviewItem[];
 };
 
@@ -201,6 +203,8 @@ function RideSection({
                   rideId={ride.id}
                   rideStatus={ride.status}
                   isHosted={isHosted}
+                  estimatedTotalFare={ride.estimated_total_fare}
+                  expectedFareRevision={ride.expectedFareRevision}
                   quote={ride.fareQuote}
                   quoteLoadError={ride.fareQuoteLoadError}
                   detourReviews={ride.detourReviews}
@@ -440,6 +444,32 @@ async function MyRidesContent() {
     }
   }
 
+  const hostedRevisionByRideId = new Map<string, number>();
+  const hostedRidesNeedingRevision = activeHostedRides.filter(
+    (ride) => ["open", "ready_to_depart"].includes(ride.status)
+  );
+  await Promise.all(
+    hostedRidesNeedingRevision.map(async (ride) => {
+      const existingQuoteRevision = fareQuotesByRideId.get(ride.id)?.quote?.fareRevision;
+      if (typeof existingQuoteRevision === "number") {
+        hostedRevisionByRideId.set(ride.id, existingQuoteRevision);
+        return;
+      }
+      const { data: snapshot } = await supabase.rpc(
+        "get_ride_fare_input_snapshot",
+        { p_ride_id: ride.id }
+      );
+      if (
+        snapshot &&
+        typeof snapshot === "object" &&
+        "fare_revision" in snapshot &&
+        typeof snapshot.fare_revision === "number"
+      ) {
+        hostedRevisionByRideId.set(ride.id, snapshot.fare_revision);
+      }
+    })
+  );
+
   const detourReviewsByRideId = new Map<string, HostDetourReviewItem[]>();
   const hostedRidesNeedingDetourCheck = activeHostedRides.filter(
     (ride) =>
@@ -472,7 +502,7 @@ async function MyRidesContent() {
       const { data: persistedReviews } = await supabase
         .from("ride_detour_reviews")
         .select(
-          "ride_id, student_id, dropoff_location, dropoff_place_id, host_decision"
+          "ride_id, student_id, route_revision, dropoff_location, dropoff_place_id, host_decision"
         )
         .in("ride_id", rideIdsToCheck);
 
@@ -531,10 +561,13 @@ async function MyRidesContent() {
             return;
           }
 
+          const currentRevision = hostedRevisionByRideId.get(request.ride_id);
           const existingReview = (persistedReviews ?? []).find(
             (review) =>
               review.ride_id === request.ride_id &&
               review.student_id === request.student_id &&
+              (currentRevision === undefined ||
+                review.route_revision === currentRevision) &&
               review.dropoff_location === request.dropoff_location &&
               (review.dropoff_place_id ?? null) ===
                 (request.dropoff_place_id ?? null)
@@ -584,12 +617,20 @@ async function MyRidesContent() {
       activeMemberCount: memberCounts.get(ride.id) ?? 0,
       fareQuote: fareQuoteResult?.quote ?? null,
       fareQuoteLoadError: fareQuoteResult?.loadError ?? false,
+      expectedFareRevision:
+        hostedRevisionByRideId.get(ride.id) ??
+        fareQuoteResult?.quote?.fareRevision ??
+        null,
       detourReviews: detourReviewsByRideId.get(ride.id) ?? [],
     };
   };
 
   return (
     <>
+      <MyRidesRealtimeSync
+        userId={user.id}
+        rideIds={allRides.map((ride) => ride.id)}
+      />
       <AuthenticatedNavigation />
       <main className="min-h-screen bg-[#F7F9FC] pb-24 text-[#172033] lg:pb-12 lg:pl-64">
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
   Car,
   History,
   LayoutDashboard,
@@ -11,6 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import { logout } from "@/lib/actions/auth";
+import { NotificationBell } from "@/app/components/notification-bell";
 
 const navigationItems = [
   {
@@ -70,7 +72,11 @@ function SidebarLink({
   href,
   label,
   icon: Icon,
-}: (typeof navigationItems)[number]) {
+}: {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+}) {
   const active = usePathname() === href;
 
   return (
@@ -138,8 +144,9 @@ export function AuthenticatedNavigation() {
     <>
       {/* Desktop Sidebar */}
       <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[#E5EAF2] lg:bg-white">
-        <div className="border-b border-[#E5EAF2] px-5 py-4">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E5EAF2] px-5 py-4">
           <BrandMark />
+          <NotificationBell align="left" />
         </div>
 
         <nav
@@ -149,6 +156,11 @@ export function AuthenticatedNavigation() {
           {navigationItems.map((item) => (
             <SidebarLink key={item.href} {...item} />
           ))}
+          <SidebarLink
+            href="/notifications"
+            label="Notifications"
+            icon={Bell}
+          />
         </nav>
 
         <div className="border-t border-[#E5EAF2] p-3">
@@ -160,7 +172,10 @@ export function AuthenticatedNavigation() {
       <header className="sticky top-0 z-30 border-b border-[#E5EAF2] bg-white/95 backdrop-blur lg:hidden">
         <div className="mx-auto flex items-center justify-between gap-3 px-4 py-3">
           <BrandMark />
-          <LogoutForm compact />
+          <div className="flex items-center gap-2">
+            <NotificationBell align="right" />
+            <LogoutForm compact />
+          </div>
         </div>
       </header>
 

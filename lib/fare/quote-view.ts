@@ -258,6 +258,18 @@ export function mapFareRpcError(
   if (/scheduled departure time has not arrived/i.test(message)) {
     return "The planned pickup time has not arrived yet.";
   }
+  if (/only the ride host/i.test(message)) {
+    return "Only the ride host can revise the total vehicle fare.";
+  }
+  if (/cannot be revised after the ride starts/i.test(message)) {
+    return "The total vehicle fare cannot be revised after the ride has started or been cancelled.";
+  }
+  if (/cannot be revised after the scheduled departure time/i.test(message)) {
+    return "The total vehicle fare cannot be revised after the scheduled departure time.";
+  }
+  if (/at most two decimal places/i.test(message)) {
+    return "Enter a valid non-negative fare with at most two decimal places.";
+  }
   if (/fare quote|quote/i.test(message)) {
     return "The fare quote is unavailable or no longer current. Please refresh it.";
   }

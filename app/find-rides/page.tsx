@@ -15,6 +15,7 @@ import {
   ui,
 } from "@/app/components/ui";
 import { JoinRideButton } from "./join-ride-button";
+import { FindRidesRealtimeSync } from "./find-rides-realtime-sync";
 import { LocalDepartureTime } from "./local-departure-time";
 
 const collegeEmailDomain = "@rajalakshmi.edu.in";
@@ -107,6 +108,7 @@ async function FindRidesContent() {
 
   return (
     <>
+      <FindRidesRealtimeSync userId={user.id} />
       <AuthenticatedNavigation />
       <main className="min-h-screen bg-[#F7F9FC] pb-24 text-[#172033] lg:pb-12 lg:pl-64">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">

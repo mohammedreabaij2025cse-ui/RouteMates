@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isVerifiedCollegeStudent } from "@/lib/auth/student-verification";
 import { buildCreateRideRecord } from "@/lib/actions/create-ride-record";
 import { buildCreateJoinRequestRecord } from "@/lib/actions/create-join-request-record";
+import { executeReviseRideTotalFare } from "@/lib/actions/revise-ride-fare";
 import {
   createGooglePlacesProvider,
   GooglePlacesProviderError,
@@ -65,6 +66,41 @@ function getRideId(formData: FormData): string | null {
 
 function logRideActionError(context: string, error: unknown) {
   console.error(context, formatSupabaseError(error));
+}
+
+async function emitRideNotification(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rideId: string,
+  eventType:
+    | "join_request_received"
+    | "join_request_approved"
+    | "join_request_rejected"
+    | "fare_revised"
+    | "ride_cancelled",
+  options?: {
+    targetStudentId?: string;
+    fareRevision?: number;
+    requestId?: string;
+  }
+) {
+  try {
+    const { error } = await supabase.rpc("notify_ride_event", {
+      p_ride_id: rideId,
+      p_event_type: eventType,
+      ...(options?.targetStudentId
+        ? { p_target_student_id: options.targetStudentId }
+        : {}),
+      ...(typeof options?.fareRevision === "number"
+        ? { p_fare_revision: options.fareRevision }
+        : {}),
+      ...(options?.requestId ? { p_request_id: options.requestId } : {}),
+    });
+    if (error) {
+      logRideActionError(`Failed to emit ${eventType} notification:`, error);
+    }
+  } catch (error) {
+    logRideActionError(`Unexpected ${eventType} notification failure:`, error);
+  }
 }
 
 export async function createRide(input: unknown): Promise<CreateRideResult> {
@@ -581,6 +617,10 @@ export async function requestToJoinRide(
     );
   }
 
+  await emitRideNotification(supabase, rideId, "join_request_received", {
+    requestId: insertedRequest.id,
+  });
+
   return {
     status: "success",
     message:
@@ -627,7 +667,7 @@ export async function manageRideJoinRequest(
 
   const { data: request, error: requestError } = await supabase
     .from("ride_join_requests")
-    .select("id, ride_id, status")
+    .select("id, ride_id, student_id, status")
     .eq("id", requestId)
     .maybeSingle();
 
@@ -708,6 +748,16 @@ export async function manageRideJoinRequest(
       message: "We couldn't update this request. Please try again.",
     };
   }
+
+  await emitRideNotification(
+    supabase,
+    request.ride_id,
+    decision === "approve" ? "join_request_approved" : "join_request_rejected",
+    {
+      targetStudentId: request.student_id,
+      requestId: request.id,
+    }
+  );
 
   revalidatePath("/my-rides");
   return {
@@ -799,6 +849,8 @@ export async function cancelRide(
       message: "We couldn't cancel this ride. Please try again.",
     };
   }
+
+  await emitRideNotification(supabase, rideId, "ride_cancelled");
 
   revalidatePath("/my-rides");
   return { status: "success", message: "Ride cancelled successfully." };
@@ -1125,4 +1177,64 @@ export async function manageDetourDecision(
       ? "Detour approved and route-based fare quote recalculated."
       : "Detour approved. Click Generate Fare Quote once all detours are approved.",
   };
+}
+
+export async function reviseRideTotalFare(
+  _previousState: FareWorkflowState,
+  formData: FormData
+): Promise<FareWorkflowState> {
+  const supabase = await createClient();
+
+  return executeReviseRideTotalFare(formData, {
+    getAuthenticatedUser: async () => {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        return null;
+      }
+
+      return {
+        id: user.id,
+        isVerifiedStudent: isVerifiedCollegeStudent(user),
+      };
+    },
+    reviseTotalFareRpc: async (params) => {
+      const { data, error } = await supabase.rpc(
+        "revise_ride_total_fare",
+        params
+      );
+      return {
+        data,
+        error: error ? { code: error.code, message: error.message } : null,
+      };
+    },
+    calculateRideFareQuote,
+    createSignedFareQuoteBundle: (quote) =>
+      createSignedFareQuoteBundle(
+        quote,
+        process.env.ROUTEMATES_FARE_QUOTE_HMAC_SECRET
+      ),
+    publishQuoteBundleRpc: async (params) => {
+      const { error } = await supabase.rpc(
+        "publish_ride_fare_quote_bundle",
+        params
+      );
+      return {
+        error: error ? { code: error.code, message: error.message } : null,
+      };
+    },
+    notifyFareRevisedRpc: async (id, fareRevision) => {
+      await emitRideNotification(supabase, id, "fare_revised", {
+        fareRevision,
+      });
+    },
+    revalidatePaths: () => {
+      revalidatePath("/my-rides");
+      revalidatePath("/find-rides");
+    },
+    logError: logRideActionError,
+  });
 }
