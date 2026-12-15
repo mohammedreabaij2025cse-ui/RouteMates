@@ -71,14 +71,19 @@ function isSupportedOtpType(value: string): value is SupportedOtpType {
   return (SUPPORTED_OTP_TYPES as Set<string>).has(value);
 }
 
+export interface AuthCallbackResolution {
+  redirectPath: string;
+  failureReason?: string;
+}
+
 /**
  * Processes an incoming Supabase auth callback URL (PKCE `code` or `token_hash` + `type`)
- * and returns a safe same-origin redirect path.
+ * and returns a safe same-origin redirect path plus a non-secret failure reason if applicable.
  */
-export async function resolveAuthCallbackRedirect(
+export async function resolveAuthCallbackResult(
   requestUrl: URL,
   authClient: AuthCallbackClient
-): Promise<string> {
+): Promise<AuthCallbackResolution> {
   const { searchParams } = requestUrl;
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
@@ -93,7 +98,12 @@ export async function resolveAuthCallbackRedirect(
       RECOVERY_REDIRECT;
 
   if (hasErrorParam) {
-    return isRecoveryIntent ? RECOVERY_ERROR_REDIRECT : SIGNUP_ERROR_REDIRECT;
+    return {
+      redirectPath: isRecoveryIntent
+        ? RECOVERY_ERROR_REDIRECT
+        : SIGNUP_ERROR_REDIRECT,
+      failureReason: searchParams.get("error_code") ?? "provider_error",
+    };
   }
 
   if (tokenHash && typeParam && isSupportedOtpType(typeParam)) {
@@ -104,31 +114,61 @@ export async function resolveAuthCallbackRedirect(
 
     if (!error) {
       if (typeParam === "recovery") {
-        return RECOVERY_REDIRECT;
+        return { redirectPath: RECOVERY_REDIRECT };
       }
 
       // Ordinary signup/email verification must never be redirected to /reset-password.
-      return resolveSafeCallbackRedirectPath(nextParam, {
-        allowRecovery: false,
-      });
+      return {
+        redirectPath: resolveSafeCallbackRedirectPath(nextParam, {
+          allowRecovery: false,
+        }),
+      };
     }
 
-    return typeParam === "recovery"
-      ? RECOVERY_ERROR_REDIRECT
-      : SIGNUP_ERROR_REDIRECT;
+    return {
+      redirectPath:
+        typeParam === "recovery"
+          ? RECOVERY_ERROR_REDIRECT
+          : SIGNUP_ERROR_REDIRECT,
+      failureReason: "verify_otp_failed",
+    };
   }
 
   if (code) {
     const { error } = await authClient.exchangeCodeForSession(code);
 
     if (!error) {
-      return resolveSafeCallbackRedirectPath(nextParam, {
-        allowRecovery: true,
-      });
+      return {
+        redirectPath: resolveSafeCallbackRedirectPath(nextParam, {
+          allowRecovery: true,
+        }),
+      };
     }
 
-    return isRecoveryIntent ? RECOVERY_ERROR_REDIRECT : SIGNUP_ERROR_REDIRECT;
+    return {
+      redirectPath: isRecoveryIntent
+        ? RECOVERY_ERROR_REDIRECT
+        : SIGNUP_ERROR_REDIRECT,
+      failureReason: "exchange_code_failed",
+    };
   }
 
-  return isRecoveryIntent ? RECOVERY_ERROR_REDIRECT : SIGNUP_ERROR_REDIRECT;
+  return {
+    redirectPath: isRecoveryIntent
+      ? RECOVERY_ERROR_REDIRECT
+      : SIGNUP_ERROR_REDIRECT,
+    failureReason: "missing_code_or_token_hash",
+  };
+}
+
+/**
+ * Processes an incoming Supabase auth callback URL (PKCE `code` or `token_hash` + `type`)
+ * and returns a safe same-origin redirect path.
+ */
+export async function resolveAuthCallbackRedirect(
+  requestUrl: URL,
+  authClient: AuthCallbackClient
+): Promise<string> {
+  const result = await resolveAuthCallbackResult(requestUrl, authClient);
+  return result.redirectPath;
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   resolveAuthCallbackRedirect,
+  resolveAuthCallbackResult,
   resolveSafeCallbackRedirectPath,
   type AuthCallbackClient,
 } from "./callback.ts";
@@ -184,4 +185,40 @@ test("resolveAuthCallbackRedirect handles expired or failed recovery and signup 
     failingClient
   );
   assert.equal(signupFailure, "/login?error=verification_failed");
+});
+
+test("resolveAuthCallbackResult reports missing code and PKCE/OTP failure reasons without exposing tokens", async () => {
+  const validPkce = await resolveAuthCallbackResult(
+    new URL("https://routemates.app/callback?code=pkce-ok&next=/reset-password"),
+    createMockAuthClient()
+  );
+  assert.deepEqual(validPkce, { redirectPath: "/reset-password" });
+
+  const missingCode = await resolveAuthCallbackResult(
+    new URL("https://routemates.app/callback?next=/reset-password"),
+    createMockAuthClient()
+  );
+  assert.deepEqual(missingCode, {
+    redirectPath: "/reset-password?error=invalid_or_expired",
+    failureReason: "missing_code_or_token_hash",
+  });
+
+  const missingVerifierClient = createMockAuthClient({
+    async exchangeCodeForSession() {
+      return {
+        error: {
+          code: "pkce_code_verifier_not_found",
+          message: "PKCE code verifier not found in storage",
+        },
+      };
+    },
+  });
+  const missingVerifierResult = await resolveAuthCallbackResult(
+    new URL("https://routemates.app/callback?code=pkce-1&next=/reset-password"),
+    missingVerifierClient
+  );
+  assert.deepEqual(missingVerifierResult, {
+    redirectPath: "/reset-password?error=invalid_or_expired",
+    failureReason: "exchange_code_failed",
+  });
 });

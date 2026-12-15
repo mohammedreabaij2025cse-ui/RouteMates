@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { LoadingIndicator } from "@/app/components/loading-indicator";
 import { Alert, Card, ui } from "@/app/components/ui";
@@ -16,6 +17,7 @@ export function ResetPasswordForm({
   hasValidSession: boolean;
   initialError?: string;
 }) {
+  const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -70,8 +72,10 @@ export function ResetPasswordForm({
       setPassword("");
       setConfirmPassword("");
       setSuccess(
-        "Your password has been updated successfully. You can now sign in with your new password."
+        "Your password has been updated successfully. Redirecting to sign in..."
       );
+      router.replace("/login?reset=success");
+      router.refresh();
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {

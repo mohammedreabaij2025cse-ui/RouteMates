@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { LoadingIndicator } from "@/app/components/loading-indicator";
 import { Alert, Card, ui } from "@/app/components/ui";
@@ -10,6 +10,8 @@ import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const resetSuccess = searchParams.get("reset") === "success";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -87,6 +89,12 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">
+            {resetSuccess && (
+              <Alert tone="success" role="status">
+                Your password has been updated. Please sign in with your new
+                password.
+              </Alert>
+            )}
             <div>
               <label htmlFor="email" className={ui.label}>
                 College email
