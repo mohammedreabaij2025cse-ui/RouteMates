@@ -11,6 +11,8 @@ import {
   GooglePlacesProviderError,
   type GooglePlaceDetails,
 } from "@/lib/places/google-places-provider";
+import { runWithSafeDataCache } from "@/lib/security/safe-cache";
+import { enforceGoogleApiRateLimit } from "@/lib/security/server-rate-limit";
 import { isUtcISOString } from "@/lib/utils/date-time";
 import {
   calculateRideFareQuote,
@@ -148,6 +150,17 @@ export async function createRide(input: unknown): Promise<CreateRideResult> {
     };
   }
 
+  const destinationRateLimit = await enforceGoogleApiRateLimit(
+    supabase,
+    "place_details"
+  );
+  if (!destinationRateLimit.allowed) {
+    return {
+      success: false,
+      error: destinationRateLimit.message,
+    };
+  }
+
   let destination: GooglePlaceDetails;
   try {
     destination = await createGooglePlacesProvider().getPlaceDetails(
@@ -258,6 +271,18 @@ export async function previewJoinDetourAction(input: {
     };
   }
 
+  const placeRateLimit = await enforceGoogleApiRateLimit(
+    supabase,
+    "place_details"
+  );
+  if (!placeRateLimit.allowed) {
+    return {
+      success: false,
+      code: "RATE_LIMITED",
+      message: placeRateLimit.message,
+    };
+  }
+
   let dropoff: GooglePlaceDetails;
   try {
     dropoff = await createGooglePlacesProvider().getPlaceDetails(
@@ -298,6 +323,18 @@ export async function previewJoinDetourAction(input: {
         error.code === "MISSING_API_KEY"
           ? "Drop-off verification is not configured. Please try again later."
           : "We couldn't verify the selected drop-off. Please select it again.",
+    };
+  }
+
+  const routeRateLimit = await enforceGoogleApiRateLimit(
+    supabase,
+    "routes_compute"
+  );
+  if (!routeRateLimit.allowed) {
+    return {
+      success: false,
+      code: "RATE_LIMITED",
+      message: routeRateLimit.message,
     };
   }
 
@@ -504,9 +541,28 @@ export async function requestToJoinRide(
 
   let dropoff: GooglePlaceDetails;
   try {
-    // Session token was already consumed during route preview; verify by Place ID directly.
-    dropoff = await createGooglePlacesProvider().getPlaceDetails(dropoffPlaceId);
+    // Session token was already consumed during route preview; reuse cached Place Details when available.
+    dropoff = await runWithSafeDataCache(
+      ["google-place-details", dropoffPlaceId],
+      3600,
+      async () => {
+        const placeRateLimit = await enforceGoogleApiRateLimit(
+          supabase,
+          "place_details"
+        );
+        if (!placeRateLimit.allowed) {
+          throw new Error(`RATE_LIMITED:${placeRateLimit.message}`);
+        }
+        return createGooglePlacesProvider().getPlaceDetails(dropoffPlaceId);
+      }
+    );
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith("RATE_LIMITED:")) {
+      return {
+        status: "error",
+        message: error.message.slice("RATE_LIMITED:".length),
+      };
+    }
     if (!(error instanceof GooglePlacesProviderError)) {
       throw error;
     }
@@ -522,6 +578,17 @@ export async function requestToJoinRide(
         error.code === "MISSING_API_KEY"
           ? "Drop-off verification is not configured. Please try again later."
           : "We couldn't verify the selected drop-off. Please select it again.",
+    };
+  }
+
+  const routeRateLimit = await enforceGoogleApiRateLimit(
+    supabase,
+    "routes_compute"
+  );
+  if (!routeRateLimit.allowed) {
+    return {
+      status: "error",
+      message: routeRateLimit.message,
     };
   }
 
@@ -904,6 +971,14 @@ export async function publishRideFareQuote(
     return { status: "success", message: "The current fare quote is still valid." };
   }
 
+  const quoteRouteRateLimit = await enforceGoogleApiRateLimit(
+    supabase,
+    "routes_compute"
+  );
+  if (!quoteRouteRateLimit.allowed) {
+    return { status: "error", message: quoteRouteRateLimit.message };
+  }
+
   const quoteResult = await calculateRideFareQuote(rideId);
   if (!quoteResult.success) {
     return { status: "error", message: quoteResult.message };
@@ -1096,6 +1171,17 @@ export async function manageDetourDecision(
       ? passengerRequest.dropoff_place_id.trim()
       : null;
 
+  const routeRateLimit = await enforceGoogleApiRateLimit(
+    supabase,
+    "routes_compute"
+  );
+  if (!routeRateLimit.allowed) {
+    return {
+      status: "error",
+      message: routeRateLimit.message,
+    };
+  }
+
   const preview = await previewRideDetour({
     rideId,
     passengerId: studentId,
@@ -1145,6 +1231,14 @@ export async function manageDetourDecision(
       message:
         "Detour rejected. The passenger has been notified to choose another drop-off or withdraw.",
     };
+  }
+
+  const quoteRouteRateLimit = await enforceGoogleApiRateLimit(
+    supabase,
+    "routes_compute"
+  );
+  if (!quoteRouteRateLimit.allowed) {
+    return { status: "error", message: quoteRouteRateLimit.message };
   }
 
   const quoteResult = await calculateRideFareQuote(rideId);
@@ -1211,7 +1305,20 @@ export async function reviseRideTotalFare(
         error: error ? { code: error.code, message: error.message } : null,
       };
     },
-    calculateRideFareQuote,
+    calculateRideFareQuote: async (id) => {
+      const routeRateLimit = await enforceGoogleApiRateLimit(
+        supabase,
+        "routes_compute"
+      );
+      if (!routeRateLimit.allowed) {
+        return {
+          success: false,
+          code: "RATE_LIMITED",
+          message: routeRateLimit.message,
+        };
+      }
+      return calculateRideFareQuote(id);
+    },
     createSignedFareQuoteBundle: (quote) =>
       createSignedFareQuoteBundle(
         quote,

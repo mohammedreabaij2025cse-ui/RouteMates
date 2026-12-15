@@ -12,6 +12,7 @@ import {
   createGoogleRoutesProvider,
   GoogleRoutesProviderError,
 } from "./google-routes-provider.ts";
+import { runWithSafeDataCache } from "../security/safe-cache.ts";
 import type {
   DrivingRouteResult,
   DrivingRouteWaypoint,
@@ -78,6 +79,7 @@ export type RideFareQuoteFailureCode =
   | "DETOUR_REQUIRES_REVIEW"
   | "DETOUR_SAFETY_LIMIT_EXCEEDED"
   | "ROUTING_UNAVAILABLE"
+  | "RATE_LIMITED"
   | "FARE_CALCULATION_FAILED"
   | "SERVER_ONLY";
 
@@ -1586,6 +1588,32 @@ function createSupabaseDataSource(
   };
 }
 
+function waypointCacheKey(waypoint: DrivingRouteWaypoint): string {
+  if (waypoint.location) {
+    return `${waypoint.id}:${waypoint.location.latitude.toFixed(6)},${waypoint.location.longitude.toFixed(6)}`;
+  }
+  return `${waypoint.id}:${waypoint.placeId ?? "unknown"}`;
+}
+
+function createCachedGoogleRoutesProvider(): RoutingProvider {
+  const provider = createGoogleRoutesProvider();
+  return {
+    async calculateDrivingRoute(request) {
+      const stopKeys = request.intermediateStops.map(waypointCacheKey);
+      const cacheKey = [
+        "google-routes-v2",
+        waypointCacheKey(request.origin),
+        waypointCacheKey(request.destination),
+        ...stopKeys,
+      ];
+
+      return runWithSafeDataCache(cacheKey, 120, () =>
+        provider.calculateDrivingRoute(request)
+      );
+    },
+  };
+}
+
 export async function calculateRideFareQuote(
   rideId: unknown
 ): Promise<RideFareQuoteResult> {
@@ -1600,7 +1628,7 @@ export async function calculateRideFareQuote(
   const supabase = await createClient();
   const service = createRideFareQuoteService({
     dataSource: createSupabaseDataSource(supabase, "get_ride_fare_input_snapshot"),
-    routingProvider: createGoogleRoutesProvider(),
+    routingProvider: createCachedGoogleRoutesProvider(),
   });
   return service.calculate(rideId);
 }
@@ -1629,7 +1657,7 @@ export async function previewRideDetour(input: {
       : "get_ride_detour_preview_snapshot";
   const service = createRideFareQuoteService({
     dataSource: createSupabaseDataSource(supabase, rpcName),
-    routingProvider: createGoogleRoutesProvider(),
+    routingProvider: createCachedGoogleRoutesProvider(),
   });
   return service.previewDetour(input);
 }

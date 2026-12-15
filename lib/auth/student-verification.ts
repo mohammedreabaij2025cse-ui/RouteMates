@@ -1,4 +1,4 @@
-const collegeEmailDomain = "@rajalakshmi.edu.in";
+const collegeEmailPattern = /^[^@\s]+@rajalakshmi\.edu\.in$/;
 
 export interface StudentVerificationIdentity {
   email?: string | null;
@@ -11,6 +11,8 @@ export function isVerifiedCollegeStudent(
   const email = user?.email?.trim().toLowerCase();
 
   return Boolean(
-    user?.email_confirmed_at && email?.endsWith(collegeEmailDomain)
+    user?.email_confirmed_at &&
+      email &&
+      collegeEmailPattern.test(email)
   );
 }
