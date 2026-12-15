@@ -1,6 +1,20 @@
 
 import { z } from "zod";
 
+const collegeEmailSchema = z
+  .string()
+  .trim()
+  .email("Enter a valid email address.")
+  .toLowerCase()
+  .refine(
+    (email) => email.endsWith("@rajalakshmi.edu.in"),
+    "Use your college email address."
+  );
+
+const passwordSchema = z
+  .string()
+  .min(8, "Password must contain at least 8 characters.");
+
 export const signupSchema = z
   .object({
     fullName: z
@@ -13,23 +27,13 @@ export const signupSchema = z
       .string()
       .regex(/^[0-9]{13}$/, "Roll number must contain exactly 13 digits."),
 
-    email: z
-      .string()
-      .trim()
-      .email("Enter a valid email address.")
-      .toLowerCase()
-      .refine(
-        (email) => email.endsWith("@rajalakshmi.edu.in"),
-        "Use your college email address."
-      ),
+    email: collegeEmailSchema,
 
     phone: z
       .string()
       .regex(/^[0-9]{10,15}$/, "Enter a valid phone number."),
 
-    password: z
-      .string()
-      .min(8, "Password must contain at least 8 characters."),
+    password: passwordSchema,
 
     confirmPassword: z.string(),
   })
@@ -38,4 +42,20 @@ export const signupSchema = z
     path: ["confirmPassword"],
   });
 
+export const forgotPasswordSchema = z.object({
+  email: collegeEmailSchema,
+});
+
+export const resetPasswordSchema = z
+  .object({
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
 export type SignupFormData = z.infer<typeof signupSchema>;
+export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;

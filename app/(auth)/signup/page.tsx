@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { LoadingIndicator } from "@/app/components/loading-indicator";
 import { Alert, Card, ui } from "@/app/components/ui";
+import { CANONICAL_AUTH_CALLBACK_PATH } from "@/lib/auth/callback";
 import { createClient } from "@/lib/supabase/client";
 import { signupSchema } from "@/lib/validations/auth";
 
@@ -47,7 +48,7 @@ export default function SignupPage() {
             roll_number: result.data.rollNumber,
             phone: result.data.phone,
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=/login`,
+          emailRedirectTo: `${window.location.origin}${CANONICAL_AUTH_CALLBACK_PATH}?next=/login`,
         },
       });
 

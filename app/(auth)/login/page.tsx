@@ -104,9 +104,20 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label htmlFor="password" className={ui.label}>
-                Password
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="password"
+                  className="block text-sm font-medium text-[#172033]"
+                >
+                  Password
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-[#2563EB] hover:text-[#1D4ED8]"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <input
                 id="password"
                 type="password"
