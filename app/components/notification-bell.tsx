@@ -344,11 +344,11 @@ export function NotificationBell({
         }
         aria-expanded={open}
         aria-haspopup="menu"
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5EAF2] bg-white text-[#101B35] shadow-xs transition hover:border-slate-300 hover:bg-[#F7F9FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+        className="relative inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[#E5EAF2] bg-white text-[#101B35] shadow-[0_1px_2px_rgba(16,27,53,0.04)] transition duration-150 hover:border-slate-300 hover:bg-[#F7F9FC] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
       >
         <Bell aria-hidden="true" className="h-4 w-4" />
         {badgeText && (
-          <span className="absolute -right-1.5 -top-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-[#2563EB] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow-xs">
+          <span className="absolute -right-1.5 -top-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-[#2563EB] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white ring-2 ring-white">
             {badgeText}
           </span>
         )}
@@ -358,12 +358,12 @@ export function NotificationBell({
         <div
           role="menu"
           aria-label="Recent notifications"
-          className={`absolute top-11 z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#E5EAF2] bg-white shadow-lg sm:w-96 ${
-            align === "left" ? "left-0" : "right-0"
+          className={`fixed left-3 right-3 top-16 z-50 w-[calc(100vw-1.5rem)] max-w-full overflow-hidden rounded-2xl border border-[#E5EAF2] bg-white shadow-[0_14px_34px_-8px_rgba(16,27,53,0.16)] sm:absolute sm:left-auto sm:right-auto sm:top-11 sm:w-96 sm:max-w-[calc(100vw-2rem)] ${
+            align === "left" ? "sm:left-0" : "sm:right-0"
           }`}
         >
-          <div className="flex items-center justify-between border-b border-[#E5EAF2] bg-[#F7F9FC] px-4 py-3">
-            <div>
+          <div className="flex items-center justify-between gap-2 border-b border-[#E5EAF2] bg-[#F7F9FC] px-4 py-3">
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-[#101B35]">
                 Notifications
               </h2>
@@ -378,7 +378,7 @@ export function NotificationBell({
                 type="button"
                 onClick={handleMarkAllRead}
                 disabled={markingAll}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#2563EB] transition hover:bg-blue-50 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#2563EB] transition hover:bg-blue-50 disabled:opacity-50"
               >
                 <CheckCheck aria-hidden="true" className="h-3.5 w-3.5" />
                 Mark all read
@@ -392,7 +392,7 @@ export function NotificationBell({
             </p>
           )}
 
-          <div className="max-h-96 divide-y divide-[#E5EAF2] overflow-y-auto">
+          <div className="max-h-[min(24rem,calc(100dvh-11rem))] divide-y divide-[#E5EAF2] overflow-y-auto sm:max-h-96">
             {loading ? (
               <div className="px-4 py-6 text-center text-xs text-[#64748B]">
                 Loading notifications...
