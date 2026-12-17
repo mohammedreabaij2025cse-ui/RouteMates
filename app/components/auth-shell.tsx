@@ -71,9 +71,9 @@ export function AuthSplitShell({
   return (
     <main className="flex min-h-screen items-center justify-center bg-transparent px-4 py-8 text-[#172033] sm:px-6 sm:py-12">
       <div
-        className={`grid w-full ${maxWidthClass} overflow-hidden rounded-3xl border border-[#E5EAF2] bg-white shadow-[0_12px_36px_-12px_rgba(16,27,53,0.12)] lg:grid-cols-[0.95fr_1.05fr]`}
+        className={`grid w-full ${maxWidthClass} overflow-hidden rounded-3xl border border-[rgba(120,170,255,0.22)] bg-[rgba(8,20,43,0.9)] shadow-[0_24px_60px_-16px_rgba(2,6,23,0.75)] backdrop-blur-xl lg:grid-cols-[0.95fr_1.05fr]`}
       >
-        <section className="flex flex-col justify-between bg-[#101B35] p-7 text-white sm:p-10">
+        <section className="flex flex-col justify-between bg-transparent p-7 text-[#F8FAFC] sm:p-10">
           <div>
             <AuthBrandHeader inverted />
             <h1 className="mt-8 text-2xl font-bold tracking-tight text-white sm:text-[1.75rem] sm:leading-tight">
@@ -114,7 +114,7 @@ export function AuthSplitShell({
           </div>
         </section>
 
-        <section className="flex flex-col justify-center bg-white p-6 sm:p-10">
+        <section className="flex flex-col justify-center bg-white/95 p-6 sm:p-10">
           <div className="mb-6">
             <h2 className="text-xl font-bold tracking-tight text-[#101B35] sm:text-2xl">
               {title}
@@ -148,10 +148,10 @@ export function AuthCenteredShell({
     <main className="flex min-h-screen items-center justify-center bg-transparent px-4 py-10 text-[#172033] sm:px-6">
       <div className="w-full max-w-md">
         <div className="mb-6 flex justify-center">
-          <AuthBrandHeader />
+          <AuthBrandHeader inverted />
         </div>
 
-        <div className="rounded-3xl border border-[#E5EAF2] bg-white p-6 shadow-[0_12px_36px_-12px_rgba(16,27,53,0.1)] sm:p-8">
+        <div className="rounded-3xl border border-[rgba(120,170,255,0.22)] bg-white/95 p-6 shadow-[0_24px_60px_-16px_rgba(2,6,23,0.72)] backdrop-blur-xl sm:p-8">
           <div className="mb-6">
             <h1 className="text-xl font-bold tracking-tight text-[#101B35] sm:text-2xl">
               {title}

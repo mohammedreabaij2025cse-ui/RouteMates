@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { AmbientBackground } from "@/app/components/ambient-background";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -25,10 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="relative min-h-full flex flex-col bg-transparent">
-        <div aria-hidden="true" className="routemates-ambient-bg">
-          <span className="routemates-ambient-orb-primary" />
-          <span className="routemates-ambient-orb-secondary" />
-        </div>
+        <AmbientBackground />
         {children}
       </body>
     </html>

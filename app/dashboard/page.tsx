@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { AuthenticatedNavigation } from "@/app/components/authenticated-navigation";
 import { LoadingIndicator } from "@/app/components/loading-indicator";
-import { Card, StatusBadge, ui } from "@/app/components/ui";
+import { Card, ui } from "@/app/components/ui";
 
 const primaryActions = [
   {
@@ -97,18 +97,18 @@ async function DashboardContent() {
           {/* Welcome Hero */}
           <section
             aria-label="Welcome overview"
-            className="overflow-hidden rounded-3xl border border-[#1E2E54] bg-[#101B35] p-6 text-white shadow-[0_12px_32px_-12px_rgba(16,27,53,0.35)] sm:p-8"
+            className="overflow-hidden rounded-3xl border border-[rgba(120,170,255,0.24)] bg-gradient-to-br from-[rgba(14,32,68,0.92)] via-[rgba(18,39,75,0.88)] to-[rgba(26,53,94,0.84)] p-6 text-[#F8FAFC] shadow-[0_20px_48px_-14px_rgba(2,6,23,0.7),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl sm:p-8"
           >
             <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
               <div className="min-w-0 max-w-2xl">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-300">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(96,165,250,0.3)] bg-[#2563EB]/20 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#93C5FD]">
                   <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
                   RouteMates · Travel together. Save together.
                 </span>
-                <h1 className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#F8FAFC] sm:text-3xl">
                   Welcome, {displayName}
                 </h1>
-                <p className="mt-2 text-sm leading-6 text-slate-300 sm:text-base">
+                <p className="mt-2 text-sm leading-6 text-[#A9BAD3] sm:text-base">
                   Your verified campus ride-sharing hub for discovering rides,
                   hosting trips from REC Main Gate, and managing route-based
                   fares.
@@ -118,14 +118,14 @@ async function DashboardContent() {
               <div className="flex flex-col gap-2.5 sm:flex-row sm:shrink-0">
                 <Link
                   href="/find-rides"
-                  className={`${ui.buttonPrimary} px-5`}
+                  className={`${ui.buttonPrimary} px-5 shadow-[0_6px_20px_-4px_rgba(37,99,235,0.6)]`}
                 >
                   <Search aria-hidden="true" className="h-4 w-4" />
                   Find a Ride
                 </Link>
                 <Link
                   href="/host-ride"
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition duration-150 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[rgba(120,170,255,0.28)] bg-[rgba(26,53,94,0.72)] px-5 py-2.5 text-sm font-semibold text-[#F8FAFC] transition duration-150 hover:border-[#60A5FA]/60 hover:bg-[rgba(37,99,235,0.25)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#60A5FA]"
                 >
                   <PlusCircle aria-hidden="true" className="h-4 w-4" />
                   Host a Ride
@@ -136,54 +136,54 @@ async function DashboardContent() {
 
           {/* Student Profile Card */}
           <section aria-label="Student profile">
-            <Card className="p-5 sm:p-6">
+            <Card variant="glass" className="p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#101B35] to-[#1E3A70] text-white shadow-xs">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white shadow-[0_4px_14px_rgba(37,99,235,0.45)]">
                     <UserCheck aria-hidden="true" className="h-5 w-5" />
                   </div>
                   <div>
-                    <h2 className="text-base font-semibold text-[#101B35]">
+                    <h2 className="text-base font-semibold text-[#F8FAFC]">
                       Student profile
                     </h2>
-                    <p className="text-xs text-[#64748B]">
+                    <p className="text-xs text-[#A9BAD3]">
                       Verified Rajalakshmi Engineering College account
                     </p>
                   </div>
                 </div>
-                <StatusBadge tone="success">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
                   <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
                   Verified student
-                </StatusBadge>
+                </span>
               </div>
 
-              <dl className="mt-5 grid gap-4 border-t border-[#E5EAF2] pt-5 sm:grid-cols-3">
-                <div className="rounded-xl border border-[#E5EAF2] bg-[#F7F9FC]/70 px-4 py-3">
-                  <dt className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
-                    <Mail aria-hidden="true" className="h-3.5 w-3.5 text-[#2563EB]" />
+              <dl className="mt-5 grid gap-4 border-t border-[rgba(120,170,255,0.14)] pt-5 sm:grid-cols-3">
+                <div className="rounded-xl border border-[rgba(120,170,255,0.14)] bg-[rgba(26,53,94,0.72)] px-4 py-3">
+                  <dt className="flex items-center gap-1.5 text-xs font-medium text-[#A9BAD3]">
+                    <Mail aria-hidden="true" className="h-3.5 w-3.5 text-[#60A5FA]" />
                     College email
                   </dt>
-                  <dd className="mt-1.5 break-all text-sm font-semibold text-[#172033]">
+                  <dd className="mt-1.5 break-all text-sm font-semibold text-[#F8FAFC]">
                     {user.email}
                   </dd>
                 </div>
 
-                <div className="rounded-xl border border-[#E5EAF2] bg-[#F7F9FC]/70 px-4 py-3">
-                  <dt className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
-                    <Hash aria-hidden="true" className="h-3.5 w-3.5 text-[#2563EB]" />
+                <div className="rounded-xl border border-[rgba(120,170,255,0.14)] bg-[rgba(26,53,94,0.72)] px-4 py-3">
+                  <dt className="flex items-center gap-1.5 text-xs font-medium text-[#A9BAD3]">
+                    <Hash aria-hidden="true" className="h-3.5 w-3.5 text-[#60A5FA]" />
                     Roll number
                   </dt>
-                  <dd className="mt-1.5 text-sm font-semibold text-[#172033]">
+                  <dd className="mt-1.5 text-sm font-semibold text-[#F8FAFC]">
                     {profile?.roll_number ?? "Profile pending"}
                   </dd>
                 </div>
 
-                <div className="rounded-xl border border-[#E5EAF2] bg-[#F7F9FC]/70 px-4 py-3">
-                  <dt className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
-                    <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-[#2563EB]" />
+                <div className="rounded-xl border border-[rgba(120,170,255,0.14)] bg-[rgba(26,53,94,0.72)] px-4 py-3">
+                  <dt className="flex items-center gap-1.5 text-xs font-medium text-[#A9BAD3]">
+                    <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-[#60A5FA]" />
                     Campus pickup hub
                   </dt>
-                  <dd className="mt-1.5 text-sm font-semibold text-[#172033]">
+                  <dd className="mt-1.5 text-sm font-semibold text-[#F8FAFC]">
                     REC Main Gate
                   </dd>
                 </div>
@@ -194,7 +194,7 @@ async function DashboardContent() {
           {/* Primary Actions */}
           <section aria-label="Start a trip">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#64748B]">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A9BAD3]">
                 Start a trip
               </h2>
             </div>
@@ -205,10 +205,10 @@ async function DashboardContent() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`group rounded-2xl border bg-white p-5 shadow-[0_1px_3px_rgba(16,27,53,0.04)] transition duration-150 hover:-translate-y-0.5 hover:border-[#2563EB]/50 hover:shadow-[0_10px_24px_-12px_rgba(37,99,235,0.22)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] sm:p-6 ${
+                    className={`group rounded-2xl border bg-[rgba(18,39,75,0.78)] p-5 text-[#F8FAFC] shadow-[0_14px_34px_-12px_rgba(2,6,23,0.6),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md transition duration-150 hover:-translate-y-0.5 hover:border-[#60A5FA]/50 hover:bg-[rgba(26,53,94,0.88)] hover:shadow-[0_18px_36px_-12px_rgba(37,99,235,0.38)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#60A5FA] sm:p-6 ${
                       item.featured
-                        ? "border-[#2563EB]/25"
-                        : "border-[#E5EAF2]"
+                        ? "border-[#60A5FA]/35"
+                        : "border-[rgba(120,170,255,0.18)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3">
@@ -216,29 +216,35 @@ async function DashboardContent() {
                         <span
                           className={`flex h-10 w-10 items-center justify-center rounded-xl transition duration-150 ${
                             item.featured
-                              ? "bg-[#2563EB] text-white shadow-xs"
-                              : "bg-[#EFF6FF] text-[#2563EB]"
+                              ? "bg-[#2563EB] text-white shadow-[0_4px_12px_rgba(37,99,235,0.45)]"
+                              : "bg-[#2563EB]/20 text-[#60A5FA] ring-1 ring-[#60A5FA]/30"
                           }`}
                         >
                           <Icon aria-hidden="true" className="h-5 w-5" />
                         </span>
-                        <StatusBadge tone={item.featured ? "info" : "neutral"}>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                            item.featured
+                              ? "border-[#60A5FA]/35 bg-[#2563EB]/25 text-[#93C5FD]"
+                              : "border-[rgba(120,170,255,0.22)] bg-[rgba(26,53,94,0.75)] text-[#A9BAD3]"
+                          }`}
+                        >
                           {item.badge}
-                        </StatusBadge>
+                        </span>
                       </div>
                       <ArrowRight
                         aria-hidden="true"
-                        className="h-4 w-4 text-[#94A3B8] transition duration-150 group-hover:translate-x-0.5 group-hover:text-[#2563EB]"
+                        className="h-4 w-4 text-[#7C93B6] transition duration-150 group-hover:translate-x-0.5 group-hover:text-[#60A5FA]"
                       />
                     </div>
 
-                    <h3 className="mt-4 text-lg font-semibold tracking-tight text-[#101B35] group-hover:text-[#2563EB]">
+                    <h3 className="mt-4 text-lg font-semibold tracking-tight text-[#F8FAFC] group-hover:text-[#60A5FA]">
                       {item.title}
                     </h3>
-                    <p className="mt-1.5 text-sm leading-6 text-[#64748B]">
+                    <p className="mt-1.5 text-sm leading-6 text-[#A9BAD3]">
                       {item.description}
                     </p>
-                    <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#2563EB]">
+                    <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#60A5FA]">
                       {item.cta}
                     </span>
                   </Link>
@@ -249,7 +255,7 @@ async function DashboardContent() {
 
           {/* Ride Management & History */}
           <section aria-label="Manage your rides">
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#64748B]">
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#A9BAD3]">
               Manage your rides
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -259,25 +265,25 @@ async function DashboardContent() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="group flex items-start gap-4 rounded-2xl border border-[#E5EAF2] bg-white p-5 shadow-[0_1px_2px_rgba(16,27,53,0.03)] transition duration-150 hover:border-[#2563EB]/45 hover:shadow-[0_8px_20px_-12px_rgba(16,27,53,0.16)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] sm:p-6"
+                    className="group flex items-start gap-4 rounded-2xl border border-[rgba(120,170,255,0.16)] bg-[rgba(26,53,94,0.72)] p-5 text-[#F8FAFC] shadow-[0_12px_28px_-12px_rgba(2,6,23,0.55),inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-md transition duration-150 hover:border-[#60A5FA]/45 hover:bg-[rgba(26,53,94,0.9)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#60A5FA] sm:p-6"
                   >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F7F9FC] text-[#101B35] ring-1 ring-[#E5EAF2] transition duration-150 group-hover:bg-[#EFF6FF] group-hover:text-[#2563EB] group-hover:ring-[#2563EB]/20">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2563EB]/20 text-[#60A5FA] ring-1 ring-[#60A5FA]/25 transition duration-150 group-hover:bg-[#2563EB] group-hover:text-white">
                       <Icon aria-hidden="true" className="h-5 w-5" />
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-base font-semibold text-[#101B35] group-hover:text-[#2563EB]">
+                        <h3 className="text-base font-semibold text-[#F8FAFC] group-hover:text-[#60A5FA]">
                           {item.title}
                         </h3>
                         <ArrowRight
                           aria-hidden="true"
-                          className="h-4 w-4 shrink-0 text-[#94A3B8] transition duration-150 group-hover:translate-x-0.5 group-hover:text-[#2563EB]"
+                          className="h-4 w-4 shrink-0 text-[#7C93B6] transition duration-150 group-hover:translate-x-0.5 group-hover:text-[#60A5FA]"
                         />
                       </div>
-                      <p className="mt-1 text-sm leading-6 text-[#64748B]">
+                      <p className="mt-1 text-sm leading-6 text-[#A9BAD3]">
                         {item.description}
                       </p>
-                      <span className="mt-3 inline-block text-xs font-semibold text-[#2563EB]">
+                      <span className="mt-3 inline-block text-xs font-semibold text-[#60A5FA]">
                         {item.cta}
                       </span>
                     </div>

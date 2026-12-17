@@ -71,7 +71,7 @@ function RequestLoadError() {
   return (
     <>
       <AuthenticatedNavigation />
-      <main className="min-h-screen bg-[#F7F9FC] pb-24 text-[#172033] lg:pb-12 lg:pl-64">
+      <main className="min-h-screen bg-transparent pb-24 text-[#172033] lg:pb-12 lg:pl-64">
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <PageHeader eyebrow="RouteMates · Trips" title="My Rides" />
           <Alert tone="danger" role="alert" className="mt-6">
@@ -106,7 +106,7 @@ function RideSection({
   return (
     <section className="mt-8">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold text-[#101B35] sm:text-xl">{title}</h2>
+        <h2 className="text-lg font-bold text-white sm:text-xl">{title}</h2>
         <StatusBadge tone="neutral">{rides.length}</StatusBadge>
       </div>
       {rides.length === 0 ? (
@@ -632,7 +632,7 @@ async function MyRidesContent() {
         rideIds={allRides.map((ride) => ride.id)}
       />
       <AuthenticatedNavigation />
-      <main className="min-h-screen bg-[#F7F9FC] pb-24 text-[#172033] lg:pb-12 lg:pl-64">
+      <main className="min-h-screen bg-transparent pb-24 text-[#172033] lg:pb-12 lg:pl-64">
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <PageHeader
             eyebrow="RouteMates · Trips"

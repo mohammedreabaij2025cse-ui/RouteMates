@@ -127,33 +127,36 @@
   }
 }
 
-@keyframes routemates-drift-primary {
+@keyframes routemates-wave-drift {
   0% {
-    transform: translate3d(-4%, -3%, 0) scale(1);
-    opacity: 0.55;
+    transform: translate3d(-3%, -2%, 0) rotate(-1deg) scale(1);
+    opacity: 0.78;
   }
   50% {
-    transform: translate3d(4%, 3%, 0) scale(1.06);
-    opacity: 0.72;
+    transform: translate3d(3%, 2%, 0) rotate(1deg) scale(1.04);
+    opacity: 0.95;
   }
   100% {
-    transform: translate3d(-2%, 5%, 0) scale(0.98);
-    opacity: 0.55;
+    transform: translate3d(-2%, 3%, 0) rotate(-0.5deg) scale(0.99);
+    opacity: 0.78;
   }
 }
 
-@keyframes routemates-drift-secondary {
-  0% {
-    transform: translate3d(3%, 4%, 0) scale(1);
-    opacity: 0.42;
+@keyframes routemates-route-dash {
+  from {
+    stroke-dashoffset: 0;
   }
-  50% {
-    transform: translate3d(-4%, -3%, 0) scale(1.05);
-    opacity: 0.58;
+  to {
+    stroke-dashoffset: -144;
   }
-  100% {
-    transform: translate3d(2%, -2%, 0) scale(0.97);
-    opacity: 0.42;
+}
+
+@keyframes routemates-route-dash-reverse {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 138;
   }
 }
 
@@ -163,54 +166,105 @@
   z-index: -10;
   overflow: hidden;
   pointer-events: none;
-  background-color: #f3f7ff;
+  --torch-x: 52%;
+  --torch-y: 34%;
+  background-color: #071329;
   background-image:
-    radial-gradient(60% 50% at 15% 10%, rgba(37, 99, 235, 0.08), transparent 70%),
-    radial-gradient(50% 45% at 88% 18%, rgba(16, 27, 53, 0.05), transparent 72%),
-    radial-gradient(55% 50% at 75% 88%, rgba(239, 246, 255, 0.95), transparent 75%);
+    radial-gradient(65% 55% at 18% 68%, rgba(37, 99, 235, 0.28), transparent 68%),
+    radial-gradient(58% 50% at 88% 16%, rgba(96, 165, 250, 0.18), transparent 70%),
+    radial-gradient(60% 55% at 75% 88%, rgba(29, 78, 216, 0.24), transparent 72%),
+    linear-gradient(160deg, #050d1e 0%, #071329 48%, #0c1d3d 100%);
 }
 
-.routemates-ambient-orb-primary {
+.routemates-map-grid {
   position: absolute;
-  top: -12rem;
-  left: -8rem;
-  height: 32rem;
-  width: 32rem;
-  border-radius: 9999px;
-  background: radial-gradient(
-    circle,
-    rgba(37, 99, 235, 0.14) 0%,
-    rgba(239, 246, 255, 0.4) 48%,
-    transparent 72%
-  );
-  filter: blur(48px);
-  will-change: transform, opacity;
-  animation: routemates-drift-primary 26s ease-in-out infinite alternate;
+  inset: 0;
+  opacity: 0.45;
+  background-image:
+    linear-gradient(to right, rgba(120, 170, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(120, 170, 255, 0.06) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 85% 80% at 50% 50%, #000 45%, transparent 100%);
 }
 
-.routemates-ambient-orb-secondary {
+.routemates-cursor-torch {
   position: absolute;
-  right: -10rem;
-  bottom: -10rem;
-  height: 30rem;
-  width: 30rem;
-  border-radius: 9999px;
+  inset: 0;
+  pointer-events: none;
   background: radial-gradient(
-    circle,
-    rgba(37, 99, 235, 0.11) 0%,
-    rgba(16, 27, 53, 0.06) 45%,
+    420px circle at var(--torch-x) var(--torch-y),
+    rgba(59, 130, 246, 0.16),
+    rgba(37, 99, 235, 0.06) 40%,
     transparent 72%
   );
-  filter: blur(52px);
+}
+
+.routemates-wave-layer {
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
   will-change: transform, opacity;
-  animation: routemates-drift-secondary 32s ease-in-out infinite alternate;
+}
+
+.routemates-wave-one {
+  background:
+    radial-gradient(48% 36% at 22% 24%, rgba(37, 99, 235, 0.18), transparent 72%),
+    radial-gradient(44% 34% at 78% 72%, rgba(59, 130, 246, 0.12), transparent 74%);
+  animation: routemates-wave-drift 22s ease-in-out infinite alternate;
+}
+
+.routemates-wave-two {
+  background:
+    radial-gradient(50% 34% at 82% 20%, rgba(96, 165, 250, 0.14), transparent 72%),
+    radial-gradient(42% 32% at 18% 82%, rgba(37, 99, 235, 0.14), transparent 74%);
+  animation: routemates-wave-drift 28s ease-in-out infinite alternate-reverse;
+}
+
+.routemates-route-svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+}
+
+.routemates-route-flow {
+  animation: routemates-route-dash 18s linear infinite;
+}
+
+.routemates-route-flow-reverse {
+  animation: routemates-route-dash-reverse 22s linear infinite;
+}
+
+@keyframes routemates-beacon-ring {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.65;
+  }
+}
+
+.routemates-beacon-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: routemates-beacon-ring 4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .routemates-ambient-orb-primary,
-  .routemates-ambient-orb-secondary {
+  .routemates-wave-one,
+  .routemates-wave-two,
+  .routemates-route-flow,
+  .routemates-route-flow-reverse,
+  .routemates-beacon-pulse {
     animation: none;
     transform: none;
     will-change: auto;
+  }
+
+  .routemates-moving-vehicle {
+    display: none;
   }
 }

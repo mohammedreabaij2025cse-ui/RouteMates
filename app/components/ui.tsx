@@ -80,15 +80,20 @@ export function Alert({
 
 export function Card({
   children,
+  variant = "surface",
   className = "",
 }: {
   children: ReactNode;
+  variant?: "surface" | "glass";
   className?: string;
 }) {
+  const variantClasses =
+    variant === "glass"
+      ? "border-[rgba(120,170,255,0.18)] bg-[rgba(18,39,75,0.78)] text-[#F8FAFC] backdrop-blur-md shadow-[0_16px_38px_-14px_rgba(2,6,23,0.65),inset_0_1px_0_rgba(255,255,255,0.06)]"
+      : "border-[rgba(120,170,255,0.22)] bg-white/95 text-[#172033] backdrop-blur-sm shadow-[0_16px_38px_-12px_rgba(2,6,23,0.5),0_2px_8px_rgba(37,99,235,0.12)]";
+
   return (
-    <div
-      className={`rounded-2xl border border-[#E5EAF2] bg-white shadow-[0_1px_3px_rgba(16,27,53,0.04),0_1px_2px_rgba(16,27,53,0.02)] ${className}`}
-    >
+    <div className={`rounded-2xl border ${variantClasses} ${className}`}>
       {children}
     </div>
   );
@@ -106,18 +111,18 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-4 border-b border-[#E5EAF2] pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <header className="flex flex-col gap-4 border-b border-white/15 pb-6 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow && (
-          <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#2563EB]">
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-blue-300">
             {eyebrow}
           </p>
         )}
-        <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#101B35] sm:text-3xl">
+        <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
           {title}
         </h1>
         {description && (
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#64748B] sm:text-base">
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">
             {description}
           </p>
         )}
@@ -139,16 +144,16 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-white px-6 py-11 text-center shadow-[0_1px_2px_rgba(16,27,53,0.03)]">
+    <div className="rounded-2xl border border-dashed border-[rgba(120,170,255,0.28)] bg-[rgba(18,39,75,0.76)] px-6 py-11 text-center text-[#F8FAFC] shadow-[0_14px_34px_-12px_rgba(2,6,23,0.55)] backdrop-blur-md">
       {icon && (
-        <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5EAF2] bg-[#F7F9FC] text-[#2563EB]">
+        <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-[rgba(120,170,255,0.22)] bg-[rgba(26,53,94,0.8)] text-[#60A5FA]">
           {icon}
         </div>
       )}
-      <h3 className="text-base font-semibold tracking-tight text-[#101B35]">
+      <h3 className="text-base font-semibold tracking-tight text-[#F8FAFC]">
         {title}
       </h3>
-      <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-[#64748B]">
+      <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-[#A9BAD3]">
         {description}
       </p>
       {action && <div className="mt-5">{action}</div>}
