@@ -33,7 +33,7 @@ export function LoadingIndicator({
   }
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-[#F7F9FC] px-4 text-[#172033]">
+    <main className="flex min-h-screen w-full items-center justify-center bg-transparent px-4 text-[#172033]">
       <div
         role="status"
         aria-live="polite"

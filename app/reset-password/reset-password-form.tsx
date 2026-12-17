@@ -4,8 +4,9 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import { AuthCenteredShell } from "@/app/components/auth-shell";
 import { LoadingIndicator } from "@/app/components/loading-indicator";
-import { Alert, Card, ui } from "@/app/components/ui";
+import { Alert, ui } from "@/app/components/ui";
 import { isVerifiedCollegeStudent } from "@/lib/auth/student-verification";
 import { createClient } from "@/lib/supabase/client";
 import { resetPasswordSchema } from "@/lib/validations/auth";
@@ -84,133 +85,113 @@ export function ResetPasswordForm({
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F7F9FC] px-4 py-10 text-[#172033]">
-      <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="inline-flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#101B35] text-sm font-bold text-white">
-              R
-            </span>
-            <span className="text-xl font-bold tracking-tight text-[#101B35]">
-              Route<span className="text-[#2563EB]">Mates</span>
-            </span>
-          </div>
-          <p className="mt-1.5 text-xs font-medium uppercase tracking-[0.14em] text-[#64748B]">
-            Travel together. Save together.
+    <AuthCenteredShell
+      title="Set a new password"
+      description="Choose a strong password for your RouteMates student account."
+      footer={
+        !hasValidSession ? (
+          <p className="text-center text-sm text-[#64748B]">
+            <Link
+              href="/login"
+              className="font-semibold text-[#2563EB] transition hover:text-[#1D4ED8] hover:underline"
+            >
+              Back to sign in
+            </Link>
           </p>
+        ) : undefined
+      }
+    >
+      {!hasValidSession ? (
+        <div className="space-y-4">
+          <Alert tone="danger" role="alert">
+            {error ||
+              "This password reset link is invalid or has expired. Please request a new one."}
+          </Alert>
+          <Link
+            href="/forgot-password"
+            className={`${ui.buttonPrimary} w-full`}
+          >
+            Request a new reset link
+          </Link>
         </div>
-
-        <Card className="p-6 sm:p-8">
-          <div className="mb-6">
-            <h1 className="text-xl font-bold text-[#101B35]">
-              Set a new password
-            </h1>
-            <p className="mt-1.5 text-sm text-[#64748B]">
-              Choose a strong password for your RouteMates student account.
-            </p>
+      ) : success ? (
+        <div className="space-y-4">
+          <Alert tone="success" role="status">
+            {success}
+          </Alert>
+          <Link href="/login" className={`${ui.buttonPrimary} w-full`}>
+            Back to sign in
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="password" className={ui.label}>
+              New password
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="At least 8 characters"
+              className={ui.input}
+            />
           </div>
 
-          {!hasValidSession ? (
-            <div className="space-y-4">
-              <Alert tone="danger" role="alert">
-                {error ||
-                  "This password reset link is invalid or has expired. Please request a new one."}
-              </Alert>
-              <Link
-                href="/forgot-password"
-                className={`${ui.buttonPrimary} w-full`}
-              >
-                Request a new reset link
-              </Link>
-              <p className="text-center text-sm text-[#64748B]">
-                <Link
-                  href="/login"
-                  className="font-semibold text-[#2563EB] hover:text-[#1D4ED8]"
-                >
-                  Back to sign in
-                </Link>
-              </p>
-            </div>
-          ) : success ? (
-            <div className="space-y-4">
-              <Alert tone="success" role="status">
-                {success}
-              </Alert>
-              <Link href="/login" className={`${ui.buttonPrimary} w-full`}>
-                Back to sign in
-              </Link>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="password" className={ui.label}>
-                  New password
-                </label>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="At least 8 characters"
-                  className={ui.input}
-                />
-              </div>
+          <div>
+            <label htmlFor="confirmPassword" className={ui.label}>
+              Confirm new password
+            </label>
+            <input
+              id="confirmPassword"
+              name="confirmPassword"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              placeholder="Re-enter your new password"
+              className={ui.input}
+            />
+          </div>
 
-              <div>
-                <label htmlFor="confirmPassword" className={ui.label}>
-                  Confirm new password
-                </label>
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="Re-enter your new password"
-                  className={ui.input}
-                />
-              </div>
-
-              {error && (
-                <Alert tone="danger" role="alert">
-                  {error}
-                </Alert>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                aria-busy={loading}
-                className={`${ui.buttonPrimary} w-full`}
-              >
-                {loading ? (
-                  <LoadingIndicator
-                    message="Updating password..."
-                    variant="inline"
-                  />
-                ) : (
-                  "Update password"
-                )}
-              </button>
-
-              <div className="flex items-center gap-2 rounded-xl border border-[#E5EAF2] bg-[#F7F9FC] px-3.5 py-2.5 text-xs text-[#64748B]">
-                <ShieldCheck
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 text-[#2563EB]"
-                />
-                <span>Verified @rajalakshmi.edu.in recovery session active.</span>
-              </div>
-            </form>
+          {error && (
+            <Alert tone="danger" role="alert">
+              {error}
+            </Alert>
           )}
-        </Card>
-      </div>
-    </main>
+
+          <button
+            type="submit"
+            disabled={loading}
+            aria-busy={loading}
+            className={`${ui.buttonPrimary} w-full`}
+          >
+            {loading ? (
+              <LoadingIndicator
+                message="Updating password..."
+                variant="inline"
+              />
+            ) : (
+              "Update password"
+            )}
+          </button>
+
+          <div className="flex items-center gap-2.5 rounded-xl border border-[#E5EAF2] bg-[#F7F9FC] px-3.5 py-2.5 text-xs text-[#64748B]">
+            <ShieldCheck
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-[#2563EB]"
+            />
+            <span>Verified @rajalakshmi.edu.in recovery session active.</span>
+          </div>
+        </form>
+      )}
+    </AuthCenteredShell>
   );
 }

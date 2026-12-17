@@ -4,8 +4,9 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import { AuthSplitShell } from "@/app/components/auth-shell";
 import { LoadingIndicator } from "@/app/components/loading-indicator";
-import { Alert, Card, ui } from "@/app/components/ui";
+import { Alert, ui } from "@/app/components/ui";
 import { CANONICAL_AUTH_CALLBACK_PATH } from "@/lib/auth/callback";
 import { createClient } from "@/lib/supabase/client";
 import { signupSchema } from "@/lib/validations/auth";
@@ -76,181 +77,161 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F7F9FC] px-4 py-10 text-[#172033]">
-      <div className="w-full max-w-xl">
-        <div className="mb-6 text-center">
-          <div className="inline-flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#101B35] text-sm font-bold text-white">
-              R
-            </span>
-            <span className="text-xl font-bold tracking-tight text-[#101B35]">
-              Route<span className="text-[#2563EB]">Mates</span>
-            </span>
+    <AuthSplitShell
+      maxWidthClass="max-w-5xl"
+      headline="Join your verified campus ride-sharing community."
+      subheadline="Coordinate safe, transparent rides from REC Main Gate with fellow students and split every rupee fairly."
+      title="Create your student account"
+      description="Register with your official Rajalakshmi Engineering College email."
+      footer={
+        <p className="text-center text-sm text-[#64748B]">
+          Already have an account?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-[#2563EB] transition hover:text-[#1D4ED8] hover:underline"
+          >
+            Sign in
+          </Link>
+        </p>
+      }
+    >
+      <form onSubmit={handleSignup} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="fullName" className={ui.label}>
+              Full name
+            </label>
+            <input
+              id="fullName"
+              name="fullName"
+              type="text"
+              required
+              autoComplete="name"
+              placeholder="Enter your full name"
+              className={ui.input}
+            />
           </div>
-          <p className="mt-1.5 text-xs font-medium uppercase tracking-[0.14em] text-[#64748B]">
-            Travel together. Save together.
-          </p>
+
+          <div>
+            <label htmlFor="rollNumber" className={ui.label}>
+              College roll number
+            </label>
+            <input
+              id="rollNumber"
+              name="rollNumber"
+              type="text"
+              inputMode="numeric"
+              required
+              maxLength={13}
+              placeholder="13-digit roll number"
+              className={ui.input}
+            />
+          </div>
         </div>
 
-        <Card className="p-6 sm:p-8">
-          <div className="mb-6">
-            <h1 className="text-xl font-bold text-[#101B35]">
-              Create your student account
-            </h1>
-            <p className="mt-1.5 text-sm text-[#64748B]">
-              Join your verified campus ride-sharing community.
-            </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="email" className={ui.label}>
+              College email
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="you@rajalakshmi.edu.in"
+              className={ui.input}
+            />
           </div>
 
-          <form onSubmit={handleSignup} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="fullName" className={ui.label}>
-                  Full name
-                </label>
-                <input
-                  id="fullName"
-                  name="fullName"
-                  type="text"
-                  required
-                  autoComplete="name"
-                  placeholder="Enter your full name"
-                  className={ui.input}
-                />
-              </div>
+          <div>
+            <label htmlFor="phone" className={ui.label}>
+              Phone number
+            </label>
+            <input
+              id="phone"
+              name="phone"
+              type="tel"
+              required
+              autoComplete="tel"
+              placeholder="Enter your phone number"
+              className={ui.input}
+            />
+          </div>
+        </div>
 
-              <div>
-                <label htmlFor="rollNumber" className={ui.label}>
-                  College roll number
-                </label>
-                <input
-                  id="rollNumber"
-                  name="rollNumber"
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  maxLength={13}
-                  placeholder="13-digit roll number"
-                  className={ui.input}
-                />
-              </div>
-            </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="password" className={ui.label}>
+              Password
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              autoComplete="new-password"
+              placeholder="At least 8 characters"
+              className={ui.input}
+            />
+          </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="email" className={ui.label}>
-                  College email
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  placeholder="you@rajalakshmi.edu.in"
-                  className={ui.input}
-                />
-              </div>
+          <div>
+            <label htmlFor="confirmPassword" className={ui.label}>
+              Confirm password
+            </label>
+            <input
+              id="confirmPassword"
+              name="confirmPassword"
+              type="password"
+              required
+              autoComplete="new-password"
+              placeholder="Re-enter your password"
+              className={ui.input}
+            />
+          </div>
+        </div>
 
-              <div>
-                <label htmlFor="phone" className={ui.label}>
-                  Phone number
-                </label>
-                <input
-                  id="phone"
-                  name="phone"
-                  type="tel"
-                  required
-                  autoComplete="tel"
-                  placeholder="Enter your phone number"
-                  className={ui.input}
-                />
-              </div>
-            </div>
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#E5EAF2] bg-[#F7F9FC] px-3.5 py-2.5 text-xs text-[#64748B]">
+          <ShieldCheck
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-[#2563EB]"
+          />
+          <span>
+            You will receive a verification link at your @rajalakshmi.edu.in
+            address.
+          </span>
+        </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="password" className={ui.label}>
-                  Password
-                </label>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  required
-                  autoComplete="new-password"
-                  placeholder="At least 8 characters"
-                  className={ui.input}
-                />
-              </div>
+        {error && (
+          <Alert tone="danger" role="alert">
+            {error}
+          </Alert>
+        )}
 
-              <div>
-                <label htmlFor="confirmPassword" className={ui.label}>
-                  Confirm password
-                </label>
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type="password"
-                  required
-                  autoComplete="new-password"
-                  placeholder="Re-enter your password"
-                  className={ui.input}
-                />
-              </div>
-            </div>
+        {success && (
+          <Alert tone="success" role="status">
+            {success}
+          </Alert>
+        )}
 
-            <div className="flex items-center gap-2 rounded-xl bg-[#F7F9FC] px-3.5 py-2.5 text-xs text-[#64748B]">
-              <ShieldCheck
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-[#2563EB]"
-              />
-              <span>
-                You will receive a verification link at your @rajalakshmi.edu.in
-                address.
-              </span>
-            </div>
-
-            {error && (
-              <Alert tone="danger" role="alert">
-                {error}
-              </Alert>
-            )}
-
-            {success && (
-              <Alert tone="success" role="status">
-                {success}
-              </Alert>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              aria-busy={loading}
-              className={`${ui.buttonPrimary} w-full`}
-            >
-              {loading ? (
-                <LoadingIndicator
-                  message="Creating account..."
-                  variant="inline"
-                />
-              ) : (
-                "Create account"
-              )}
-            </button>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-[#64748B]">
-            Already have an account?{" "}
-            <Link
-              href="/login"
-              className="font-semibold text-[#2563EB] hover:text-[#1D4ED8]"
-            >
-              Sign in
-            </Link>
-          </p>
-        </Card>
-      </div>
-    </main>
+        <button
+          type="submit"
+          disabled={loading}
+          aria-busy={loading}
+          className={`${ui.buttonPrimary} w-full`}
+        >
+          {loading ? (
+            <LoadingIndicator
+              message="Creating account..."
+              variant="inline"
+            />
+          ) : (
+            "Create account"
+          )}
+        </button>
+      </form>
+    </AuthSplitShell>
   );
 }

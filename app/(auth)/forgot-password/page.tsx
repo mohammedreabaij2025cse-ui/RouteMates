@@ -3,8 +3,9 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
+import { AuthCenteredShell } from "@/app/components/auth-shell";
 import { LoadingIndicator } from "@/app/components/loading-indicator";
-import { Alert, Card, ui } from "@/app/components/ui";
+import { Alert, ui } from "@/app/components/ui";
 import { CANONICAL_AUTH_CALLBACK_PATH } from "@/lib/auth/callback";
 import { createClient } from "@/lib/supabase/client";
 import { forgotPasswordSchema } from "@/lib/validations/auth";
@@ -62,99 +63,75 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F7F9FC] px-4 py-10 text-[#172033]">
-      <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="inline-flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#101B35] text-sm font-bold text-white">
-              R
-            </span>
-            <span className="text-xl font-bold tracking-tight text-[#101B35]">
-              Route<span className="text-[#2563EB]">Mates</span>
-            </span>
-          </div>
-          <p className="mt-1.5 text-xs font-medium uppercase tracking-[0.14em] text-[#64748B]">
-            Travel together. Save together.
-          </p>
+    <AuthCenteredShell
+      title="Reset your password"
+      description="Enter your @rajalakshmi.edu.in email and we'll send you a recovery link."
+      footer={
+        <p className="text-center text-sm text-[#64748B]">
+          Remembered your password?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-[#2563EB] transition hover:text-[#1D4ED8] hover:underline"
+          >
+            Back to sign in
+          </Link>
+        </p>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="email" className={ui.label}>
+            College email
+          </label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="you@rajalakshmi.edu.in"
+            className={ui.input}
+          />
         </div>
 
-        <Card className="p-6 sm:p-8">
-          <div className="mb-6">
-            <h1 className="text-xl font-bold text-[#101B35]">
-              Reset your password
-            </h1>
-            <p className="mt-1.5 text-sm text-[#64748B]">
-              Enter your @rajalakshmi.edu.in email and we&apos;ll send you a
-              recovery link.
-            </p>
-          </div>
+        {error && (
+          <Alert tone="danger" role="alert">
+            {error}
+          </Alert>
+        )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="email" className={ui.label}>
-                College email
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@rajalakshmi.edu.in"
-                className={ui.input}
-              />
-            </div>
+        {success && (
+          <Alert tone="success" role="status">
+            {success}
+          </Alert>
+        )}
 
-            {error && (
-              <Alert tone="danger" role="alert">
-                {error}
-              </Alert>
-            )}
-
-            {success && (
-              <Alert tone="success" role="status">
-                {success}
-              </Alert>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              aria-busy={loading}
-              className={`${ui.buttonPrimary} w-full`}
-            >
-              {loading ? (
-                <LoadingIndicator
-                  message="Sending reset link..."
-                  variant="inline"
-                />
-              ) : (
-                "Send reset link"
-              )}
-            </button>
-          </form>
-
-          <div className="mt-5 flex items-center gap-2 rounded-xl border border-[#E5EAF2] bg-[#F7F9FC] px-3.5 py-2.5 text-xs text-[#64748B]">
-            <ShieldCheck
-              aria-hidden="true"
-              className="h-4 w-4 shrink-0 text-[#2563EB]"
+        <button
+          type="submit"
+          disabled={loading}
+          aria-busy={loading}
+          className={`${ui.buttonPrimary} w-full`}
+        >
+          {loading ? (
+            <LoadingIndicator
+              message="Sending reset link..."
+              variant="inline"
             />
-            <span>Only verified @rajalakshmi.edu.in accounts can recover access.</span>
-          </div>
+          ) : (
+            "Send reset link"
+          )}
+        </button>
 
-          <p className="mt-6 text-center text-sm text-[#64748B]">
-            Remembered your password?{" "}
-            <Link
-              href="/login"
-              className="font-semibold text-[#2563EB] hover:text-[#1D4ED8]"
-            >
-              Back to sign in
-            </Link>
-          </p>
-        </Card>
-      </div>
-    </main>
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#E5EAF2] bg-[#F7F9FC] px-3.5 py-2.5 text-xs text-[#64748B]">
+          <ShieldCheck
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-[#2563EB]"
+          />
+          <span>Only verified @rajalakshmi.edu.in accounts can recover access.</span>
+        </div>
+      </form>
+    </AuthCenteredShell>
   );
 }

@@ -24,7 +24,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="relative min-h-full flex flex-col bg-transparent">
+        <div aria-hidden="true" className="routemates-ambient-bg">
+          <span className="routemates-ambient-orb-primary" />
+          <span className="routemates-ambient-orb-secondary" />
+        </div>
+        {children}
+      </body>
     </html>
   );
 }
