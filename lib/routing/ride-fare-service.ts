@@ -502,6 +502,18 @@ function mapRoutingError(
       "The routing service returned invalid route data."
     );
   }
+  if (error.code === "HTTP_ERROR" && error.status === 429) {
+    const retryHint =
+      error.retryAfterSeconds !== undefined &&
+      error.retryAfterSeconds > 0 &&
+      error.retryAfterSeconds <= 120
+        ? ` Please wait about ${error.retryAfterSeconds} seconds and try again.`
+        : " Please wait a moment and try again.";
+    return failure(
+      "ROUTING_UNAVAILABLE",
+      `The route service is experiencing high demand right now.${retryHint}`
+    );
+  }
   return failure(
     "ROUTING_UNAVAILABLE",
     "The routing service is temporarily unavailable. Please try again."
@@ -526,6 +538,9 @@ async function calculateRouteForStage(
         `providerCode=${error.code}`,
         `diagnosticCode=${error.diagnosticCode ?? "none"}`,
         `httpStatus=${error.status ?? "none"}`,
+        `providerStatus=${error.providerStatus ?? "none"}`,
+        `providerReason=${error.providerReason ?? "none"}`,
+        `retryAfterSeconds=${error.retryAfterSeconds ?? "none"}`,
         `routeDistanceMeters=${metrics?.routeDistanceMeters ?? "none"}`,
         `summedLegDistanceMeters=${metrics?.summedLegDistanceMeters ?? "none"}`,
         `differenceMeters=${metrics?.differenceMeters ?? "none"}`,
@@ -722,21 +737,6 @@ function sumRouteDurationSeconds(route: DrivingRouteResult): number {
   );
 }
 
-function getStopPermutations<T>(items: readonly T[]): T[][] {
-  if (items.length <= 1) {
-    return [[...items]];
-  }
-  const results: T[][] = [];
-  for (let index = 0; index < items.length; index += 1) {
-    const current = items[index];
-    const remaining = [...items.slice(0, index), ...items.slice(index + 1)];
-    for (const tail of getStopPermutations(remaining)) {
-      results.push([current, ...tail]);
-    }
-  }
-  return results;
-}
-
 function parseApprovedDetourStudentIds(
   rawReviews: unknown,
   fareRevision: number,
@@ -849,20 +849,8 @@ async function calculateWithProvider(
     destination.location
   );
 
-  const addressGroups = createPassengerAddressGroups(
-    passengers,
-    ride.pickupLocation,
-    ride.destination,
-    ride.destinationPlaceId
-  );
-  if (addressGroups.length > maximumIntermediateStops) {
-    return failure(
-      "TOO_MANY_STOPS",
-      `This ride has more than ${maximumIntermediateStops} unique passenger drop-off addresses.`
-    );
-  }
-
   const resolvedLocations = new Map<string, GeocodingResult>();
+  const unresolvedPassengers: PassengerRecord[] = [];
   const normalizedPickup = normalizeAddress(ride.pickupLocation);
   const normalizedDestination = normalizeAddress(ride.destination);
   for (const passenger of passengers) {
@@ -881,7 +869,30 @@ async function calculateWithProvider(
         passenger.id,
         toGeocodingResult(passenger.dropoffAddress, destination.location)
       );
+    } else if (
+      passenger.dropoffCoordinate &&
+      isValidCoordinate(passenger.dropoffCoordinate)
+    ) {
+      resolvedLocations.set(
+        passenger.id,
+        toGeocodingResult(passenger.dropoffAddress, passenger.dropoffCoordinate)
+      );
+    } else {
+      unresolvedPassengers.push(passenger);
     }
+  }
+
+  const addressGroups = createPassengerAddressGroups(
+    unresolvedPassengers,
+    ride.pickupLocation,
+    ride.destination,
+    ride.destinationPlaceId
+  );
+  if (addressGroups.length > maximumIntermediateStops) {
+    return failure(
+      "TOO_MANY_STOPS",
+      `This ride has more than ${maximumIntermediateStops} unique passenger drop-off addresses.`
+    );
   }
 
   let resolutionRoute: DrivingRouteResult | null = null;
@@ -964,7 +975,7 @@ async function calculateWithProvider(
     );
   }
 
-  let orderedStops = ordering.stops;
+  const orderedStops = ordering.stops;
   let finalRoute = baselineRoute;
   if (orderedStops.length > 0) {
     const passengersById = new Map(
@@ -1005,44 +1016,6 @@ async function calculateWithProvider(
 
     if (canReuseResolutionRoute && resolutionRoute) {
       finalRoute = resolutionRoute;
-    } else if (orderedStops.length >= 2 && orderedStops.length <= 3) {
-      const candidateOrders = getStopPermutations(orderedStops);
-      let bestOrder = orderedStops;
-      let bestRoute: DrivingRouteResult | null = null;
-
-      for (const candidateOrder of candidateOrders) {
-        const candidateRoute = await calculateRouteForStage(
-          dependencies,
-          {
-            origin: originRequestWaypoint,
-            destination: destinationRequestWaypoint,
-            intermediateStops: buildStopsPayload(candidateOrder),
-          },
-          "final_route"
-        );
-        if (
-          !bestRoute ||
-          candidateRoute.totalDistanceMeters < bestRoute.totalDistanceMeters
-        ) {
-          bestRoute = candidateRoute;
-          bestOrder = candidateOrder.map((stop, index) => ({
-            ...stop,
-            waypoint: {
-              ...stop.waypoint,
-              id: `dropoff-${index + 1}`,
-            },
-          }));
-        }
-      }
-
-      if (!bestRoute) {
-        return failure(
-          "ROUTING_UNAVAILABLE",
-          "The routing service could not calculate the shared route."
-        );
-      }
-      orderedStops = bestOrder;
-      finalRoute = bestRoute;
     } else {
       finalRoute = await calculateRouteForStage(
         dependencies,
@@ -1535,6 +1508,9 @@ export function createRideFareQuoteService(
             providerCode: error.code,
             httpStatus: error.status ?? null,
             diagnosticCode: error.diagnosticCode ?? null,
+            providerStatus: error.providerStatus ?? null,
+            providerReason: error.providerReason ?? null,
+            retryAfterSeconds: error.retryAfterSeconds ?? null,
           });
           return mapRoutingError(error);
         }
@@ -1590,9 +1566,12 @@ function createSupabaseDataSource(
 
 function waypointCacheKey(waypoint: DrivingRouteWaypoint): string {
   if (waypoint.location) {
-    return `${waypoint.id}:${waypoint.location.latitude.toFixed(6)},${waypoint.location.longitude.toFixed(6)}`;
+    return `${waypoint.id}:loc:${waypoint.location.latitude.toFixed(6)},${waypoint.location.longitude.toFixed(6)}`;
   }
-  return `${waypoint.id}:${waypoint.placeId ?? "unknown"}`;
+  if (waypoint.placeId) {
+    return `${waypoint.id}:place:${waypoint.placeId}`;
+  }
+  return `${waypoint.id}:addr:${waypoint.address ?? "unknown"}`;
 }
 
 function createCachedGoogleRoutesProvider(): RoutingProvider {
@@ -1602,12 +1581,13 @@ function createCachedGoogleRoutesProvider(): RoutingProvider {
       const stopKeys = request.intermediateStops.map(waypointCacheKey);
       const cacheKey = [
         "google-routes-v2",
+        `pq:${request.polylineQuality ?? "default"}`,
         waypointCacheKey(request.origin),
         waypointCacheKey(request.destination),
         ...stopKeys,
       ];
 
-      return runWithSafeDataCache(cacheKey, 120, () =>
+      return runWithSafeDataCache(cacheKey, 300, () =>
         provider.calculateDrivingRoute(request)
       );
     },

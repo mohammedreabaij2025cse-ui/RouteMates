@@ -365,13 +365,55 @@ export function orderPassengerStopsAlongBaseline(input: {
     return { success: false, errors };
   }
 
-  groups.sort(
+  const alongRouteGroups: StopGroup[] = [];
+  const offRouteGroups: StopGroup[] = [];
+  for (const group of groups) {
+    if (group.distanceFromRouteMeters > input.maxCorridorDistanceMeters) {
+      offRouteGroups.push(group);
+    } else {
+      alongRouteGroups.push(group);
+    }
+  }
+
+  alongRouteGroups.sort(
+    (first, second) =>
+      first.progressAlongRouteMeters - second.progressAlongRouteMeters ||
+      first.firstInputIndex - second.firstInputIndex
+  );
+  offRouteGroups.sort(
     (first, second) =>
       first.progressAlongRouteMeters - second.progressAlongRouteMeters ||
       first.firstInputIndex - second.firstInputIndex
   );
 
-  const stops = groups.map((group, index): OrderedPassengerStop => ({
+  const orderedGroups: StopGroup[] = [...alongRouteGroups];
+  for (const offRouteGroup of offRouteGroups) {
+    let bestInsertIndex = orderedGroups.length;
+    let bestInsertionCost = Number.POSITIVE_INFINITY;
+
+    for (let index = 0; index <= orderedGroups.length; index += 1) {
+      const prevCoord =
+        index === 0 ? input.origin : orderedGroups[index - 1].location;
+      const nextCoord =
+        index === orderedGroups.length
+          ? input.destination
+          : orderedGroups[index].location;
+      const directMeters = haversineDistanceMeters(prevCoord, nextCoord);
+      const viaStopMeters =
+        haversineDistanceMeters(prevCoord, offRouteGroup.location) +
+        haversineDistanceMeters(offRouteGroup.location, nextCoord);
+      const insertionCost = viaStopMeters - directMeters;
+
+      if (insertionCost < bestInsertionCost - 1e-6) {
+        bestInsertionCost = insertionCost;
+        bestInsertIndex = index;
+      }
+    }
+
+    orderedGroups.splice(bestInsertIndex, 0, offRouteGroup);
+  }
+
+  const stops = orderedGroups.map((group, index): OrderedPassengerStop => ({
     waypoint: {
       id: `dropoff-${index + 1}`,
       location: {

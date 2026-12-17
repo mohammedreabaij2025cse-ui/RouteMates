@@ -60,18 +60,28 @@ export interface GoogleRoutesDistanceMismatchMetrics {
   numberOfLegs: number;
 }
 
+export interface GoogleRoutesProviderErrorDetails {
+  providerStatus?: string;
+  providerReason?: string;
+  retryAfterSeconds?: number;
+}
+
 export class GoogleRoutesProviderError extends Error {
   readonly code: GoogleRoutesProviderErrorCode;
   readonly status?: number;
   readonly diagnosticCode?: GoogleRoutesProviderDiagnosticCode;
   readonly distanceMismatchMetrics?: GoogleRoutesDistanceMismatchMetrics;
+  readonly providerStatus?: string;
+  readonly providerReason?: string;
+  readonly retryAfterSeconds?: number;
 
   constructor(
     code: GoogleRoutesProviderErrorCode,
     message: string,
     status?: number,
     diagnosticCode?: GoogleRoutesProviderDiagnosticCode,
-    distanceMismatchMetrics?: GoogleRoutesDistanceMismatchMetrics
+    distanceMismatchMetrics?: GoogleRoutesDistanceMismatchMetrics,
+    details?: GoogleRoutesProviderErrorDetails
   ) {
     super(message);
     this.name = "GoogleRoutesProviderError";
@@ -79,6 +89,9 @@ export class GoogleRoutesProviderError extends Error {
     this.status = status;
     this.diagnosticCode = diagnosticCode;
     this.distanceMismatchMetrics = distanceMismatchMetrics;
+    this.providerStatus = details?.providerStatus;
+    this.providerReason = details?.providerReason;
+    this.retryAfterSeconds = details?.retryAfterSeconds;
   }
 }
 
@@ -86,6 +99,8 @@ export interface GoogleRoutesProviderOptions {
   apiKey?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  maxRateLimitRetries?: number;
+  retryDelayFn?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -472,9 +487,85 @@ function normalizeRoute(
   };
 }
 
+const defaultMaxRateLimitRetries = 1;
+const maxRetryAfterDelayMs = 2_000;
+const defaultRateLimitRetryDelayMs = 500;
+
+function parseRetryAfterSeconds(headerValue: string | null): number | undefined {
+  if (!headerValue) {
+    return undefined;
+  }
+  const trimmed = headerValue.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : undefined;
+  }
+  const parsedDateMs = Date.parse(trimmed);
+  if (Number.isFinite(parsedDateMs)) {
+    const deltaSeconds = Math.ceil((parsedDateMs - Date.now()) / 1000);
+    return deltaSeconds >= 0 ? deltaSeconds : 0;
+  }
+  return undefined;
+}
+
+async function parseGoogleErrorDetails(
+  response: Response
+): Promise<{ providerStatus?: string; providerReason?: string }> {
+  try {
+    const payload: unknown = await response.json();
+    if (!isRecord(payload) || !isRecord(payload.error)) {
+      return {};
+    }
+    const providerStatus =
+      typeof payload.error.status === "string" && payload.error.status.trim()
+        ? payload.error.status.trim().slice(0, 64)
+        : undefined;
+    let providerReason: string | undefined;
+    if (Array.isArray(payload.error.details)) {
+      for (const detail of payload.error.details) {
+        if (
+          isRecord(detail) &&
+          typeof detail.reason === "string" &&
+          detail.reason.trim()
+        ) {
+          providerReason = detail.reason.trim().slice(0, 64);
+          break;
+        }
+      }
+    }
+    return { providerStatus, providerReason };
+  } catch {
+    return {};
+  }
+}
+
+function defaultRetryDelay(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return Promise.reject(new Error("Aborted"));
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error("Aborted"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export function createGoogleRoutesProvider(
   options: GoogleRoutesProviderOptions = {}
 ): RoutingProvider {
+  const maxRateLimitRetries =
+    options.maxRateLimitRetries ?? defaultMaxRateLimitRetries;
+  const retryDelayFn = options.retryDelayFn ?? defaultRetryDelay;
+
   return {
     async calculateDrivingRoute(
       request: DrivingRouteRequest
@@ -513,48 +604,109 @@ export function createGoogleRoutesProvider(
 
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      const requestBody = JSON.stringify({
+        origin: toGoogleWaypoint(request.origin),
+        destination: toGoogleWaypoint(request.destination),
+        intermediates: request.intermediateStops.map(toGoogleWaypoint),
+        ...(request.polylineQuality
+          ? { polylineQuality: request.polylineQuality }
+          : {}),
+        travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_UNAWARE",
+        optimizeWaypointOrder: false,
+      });
 
       try {
-        let response: Response;
-        try {
-          response = await fetchImpl(computeRoutesEndpoint, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Goog-Api-Key": apiKey.trim(),
-              "X-Goog-FieldMask": routeFieldMask,
-            },
-            body: JSON.stringify({
-              origin: toGoogleWaypoint(request.origin),
-              destination: toGoogleWaypoint(request.destination),
-              intermediates: request.intermediateStops.map(toGoogleWaypoint),
-              ...(request.polylineQuality
-                ? { polylineQuality: request.polylineQuality }
-                : {}),
-              travelMode: "DRIVE",
-              routingPreference: "TRAFFIC_UNAWARE",
-              optimizeWaypointOrder: false,
-            }),
-            signal: controller.signal,
-          });
-        } catch {
-          if (controller.signal.aborted) {
+        let response: Response | null = null;
+        for (let attempt = 0; attempt <= maxRateLimitRetries; attempt += 1) {
+          try {
+            response = await fetchImpl(computeRoutesEndpoint, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Goog-Api-Key": apiKey.trim(),
+                "X-Goog-FieldMask": routeFieldMask,
+              },
+              body: requestBody,
+              signal: controller.signal,
+            });
+          } catch {
+            if (controller.signal.aborted) {
+              throw new GoogleRoutesProviderError(
+                "TIMEOUT",
+                `Google Routes request timed out after ${timeoutMs} milliseconds.`
+              );
+            }
             throw new GoogleRoutesProviderError(
-              "TIMEOUT",
-              `Google Routes request timed out after ${timeoutMs} milliseconds.`
+              "NETWORK_ERROR",
+              "Google Routes request failed before a response was received."
             );
           }
-          throw new GoogleRoutesProviderError(
-            "NETWORK_ERROR",
-            "Google Routes request failed before a response was received."
-          );
-        }
 
-        if (!response.ok) {
+          if (response.ok) {
+            break;
+          }
+
+          const retryAfterSeconds = parseRetryAfterSeconds(
+            response.headers?.get?.("retry-after") ?? null
+          );
+          const errorDetails = await parseGoogleErrorDetails(response);
+
+          const canRetryRateLimit =
+            response.status === 429 &&
+            attempt < maxRateLimitRetries &&
+            (retryAfterSeconds === undefined ||
+              retryAfterSeconds * 1000 <= maxRetryAfterDelayMs);
+
+          if (canRetryRateLimit) {
+            const delayMs =
+              retryAfterSeconds !== undefined
+                ? Math.min(
+                    Math.max(retryAfterSeconds * 1000, 250),
+                    maxRetryAfterDelayMs
+                  )
+                : defaultRateLimitRetryDelayMs;
+            try {
+              await retryDelayFn(delayMs, controller.signal);
+            } catch {
+              if (controller.signal.aborted) {
+                throw new GoogleRoutesProviderError(
+                  "TIMEOUT",
+                  `Google Routes request timed out after ${timeoutMs} milliseconds.`
+                );
+              }
+              throw new GoogleRoutesProviderError(
+                "HTTP_ERROR",
+                `Google Routes returned HTTP ${response.status}.`,
+                response.status,
+                undefined,
+                undefined,
+                {
+                  ...errorDetails,
+                  retryAfterSeconds,
+                }
+              );
+            }
+            continue;
+          }
+
           throw new GoogleRoutesProviderError(
             "HTTP_ERROR",
             `Google Routes returned HTTP ${response.status}.`,
-            response.status
+            response.status,
+            undefined,
+            undefined,
+            {
+              ...errorDetails,
+              retryAfterSeconds,
+            }
+          );
+        }
+
+        if (!response) {
+          throw new GoogleRoutesProviderError(
+            "NETWORK_ERROR",
+            "Google Routes request failed before a response was received."
           );
         }
 
