@@ -28,7 +28,7 @@ import {
 } from "./fare-consent-panel";
 import { JoinRequestManager } from "./join-request-manager";
 import { partitionUserRides } from "@/lib/rides/lifecycle";
-import { previewRideDetour } from "@/lib/routing/ride-fare-service";
+import { evaluateRideHostDetourReviews } from "@/lib/routing/ride-fare-service";
 
 type RideSummary = {
   id: string;
@@ -479,134 +479,112 @@ async function MyRidesContent() {
 
   if (hostedRidesNeedingDetourCheck.length > 0) {
     const rideIdsToCheck = hostedRidesNeedingDetourCheck.map((ride) => ride.id);
-    const { data: approvedRequests } = await supabase
-      .from("ride_join_requests")
-      .select(
-        "ride_id, student_id, dropoff_location, dropoff_place_id, estimated_individual_fare"
-      )
-      .in("ride_id", rideIdsToCheck)
-      .eq("status", "approved");
-
-    if (approvedRequests && approvedRequests.length > 0) {
-      const detourStudentIds = [
-        ...new Set(approvedRequests.map((request) => request.student_id)),
-      ];
-      const { data: detourProfiles } = await supabase
-        .from("profiles")
-        .select("id, full_name")
-        .in("id", detourStudentIds);
-      const detourNames = new Map(
-        (detourProfiles ?? []).map((p) => [p.id, p.full_name] as const)
-      );
-
-      const { data: persistedReviews } = await supabase
+    const [{ data: persistedReviews }, rideEvaluations] = await Promise.all([
+      supabase
         .from("ride_detour_reviews")
         .select(
           "ride_id, student_id, route_revision, dropoff_location, dropoff_place_id, host_decision"
         )
-        .in("ride_id", rideIdsToCheck);
+        .in("ride_id", rideIdsToCheck),
+      Promise.all(
+        hostedRidesNeedingDetourCheck.map(async (ride) => ({
+          rideId: ride.id,
+          evaluation: await evaluateRideHostDetourReviews(ride.id),
+        }))
+      ),
+    ]);
 
-      await Promise.all(
-        approvedRequests.map(async (request) => {
-          if (!request.dropoff_location?.trim()) {
-            return;
-          }
-          const estimatePaise =
-            typeof request.estimated_individual_fare === "number"
-              ? Math.round(request.estimated_individual_fare * 100)
-              : 0;
-          const preview = await previewRideDetour({
-            rideId: request.ride_id,
-            passengerId: request.student_id,
-            dropoffAddress: request.dropoff_location,
-            dropoffPlaceId: request.dropoff_place_id ?? null,
-            bikeTaxiEstimatePaise: estimatePaise,
-            mode: "host",
+    const detourStudentIds = [
+      ...new Set(
+        rideEvaluations.flatMap(({ evaluation }) =>
+          evaluation.success
+            ? evaluation.reviews.map((review) => review.studentId)
+            : []
+        )
+      ),
+    ];
+
+    const detourNames = new Map<string, string>();
+    if (detourStudentIds.length > 0) {
+      const { data: detourProfiles } = await supabase
+        .from("profiles")
+        .select("id, full_name")
+        .in("id", detourStudentIds);
+      for (const profile of detourProfiles ?? []) {
+        detourNames.set(profile.id, profile.full_name);
+      }
+    }
+
+    for (const { rideId, evaluation } of rideEvaluations) {
+      if (!evaluation.success || evaluation.reviews.length === 0) {
+        continue;
+      }
+
+      const currentRevision =
+        hostedRevisionByRideId.get(rideId) ?? evaluation.fareRevision;
+      const items: HostDetourReviewItem[] = [];
+
+      for (const review of evaluation.reviews) {
+        if (review.classification === "safety_limit_exceeded") {
+          items.push({
+            studentId: review.studentId,
+            studentName: detourNames.get(review.studentId) ?? "Passenger",
+            dropoffLocation: review.dropoffLocation,
+            classification: "safety_limit_exceeded",
+            baselineDistanceMeters: review.baselineDistanceMeters,
+            proposedDistanceMeters: review.proposedDistanceMeters,
+            additionalDistanceMeters: review.additionalDistanceMeters,
+            baselineDurationSeconds: review.baselineDurationSeconds,
+            proposedDurationSeconds: review.proposedDurationSeconds,
+            additionalDurationSeconds: review.additionalDurationSeconds,
+            estimatedSharedFarePaise: 0,
+            individualEstimatePaise: review.individualEstimatePaise,
+            hostDecision: "pending",
+            safetyReason: review.safetyReason,
           });
+          continue;
+        }
 
-          if (!preview.success) {
-            if (
-              preview.code === "DETOUR_SAFETY_LIMIT_EXCEEDED" &&
-              preview.detourMetrics
-            ) {
-              const list = detourReviewsByRideId.get(request.ride_id) ?? [];
-              list.push({
-                studentId: request.student_id,
-                studentName:
-                  detourNames.get(request.student_id) ?? "Passenger",
-                dropoffLocation: request.dropoff_location,
-                classification: "safety_limit_exceeded",
-                baselineDistanceMeters:
-                  preview.detourMetrics.baselineDistanceMeters,
-                proposedDistanceMeters:
-                  preview.detourMetrics.proposedDistanceMeters,
-                additionalDistanceMeters:
-                  preview.detourMetrics.additionalDistanceMeters,
-                baselineDurationSeconds:
-                  preview.detourMetrics.baselineDurationSeconds,
-                proposedDurationSeconds:
-                  preview.detourMetrics.proposedDurationSeconds,
-                additionalDurationSeconds:
-                  preview.detourMetrics.additionalDurationSeconds,
-                estimatedSharedFarePaise: 0,
-                individualEstimatePaise: estimatePaise,
-                hostDecision: "pending",
-                safetyReason: preview.message,
-              });
-              detourReviewsByRideId.set(request.ride_id, list);
-            }
-            return;
-          }
-          if (preview.comparison.classification === "along_the_way") {
-            return;
-          }
+        const existingReview = (persistedReviews ?? []).find(
+          (persisted) =>
+            persisted.ride_id === rideId &&
+            persisted.student_id === review.studentId &&
+            persisted.route_revision === currentRevision &&
+            persisted.dropoff_location === review.dropoffLocation &&
+            (persisted.dropoff_place_id ?? null) ===
+              (review.dropoffPlaceId ?? null)
+        );
+        const hostDecision =
+          existingReview?.host_decision === "approved" ||
+          existingReview?.host_decision === "rejected"
+            ? existingReview.host_decision
+            : "pending";
 
-          const currentRevision = hostedRevisionByRideId.get(request.ride_id);
-          const existingReview = (persistedReviews ?? []).find(
-            (review) =>
-              review.ride_id === request.ride_id &&
-              review.student_id === request.student_id &&
-              (currentRevision === undefined ||
-                review.route_revision === currentRevision) &&
-              review.dropoff_location === request.dropoff_location &&
-              (review.dropoff_place_id ?? null) ===
-                (request.dropoff_place_id ?? null)
-          );
-          const hostDecision =
-            existingReview?.host_decision === "approved" ||
-            existingReview?.host_decision === "rejected"
-              ? existingReview.host_decision
-              : "pending";
+        if (hostDecision === "approved") {
+          continue;
+        }
 
-          if (hostDecision === "approved") {
-            return;
-          }
+        items.push({
+          studentId: review.studentId,
+          studentName: detourNames.get(review.studentId) ?? "Passenger",
+          dropoffLocation: review.dropoffLocation,
+          classification: "detour_required",
+          baselineDistanceMeters: review.baselineDistanceMeters,
+          proposedDistanceMeters: review.proposedDistanceMeters,
+          additionalDistanceMeters: review.additionalDistanceMeters,
+          baselineDurationSeconds: review.baselineDurationSeconds,
+          proposedDurationSeconds: review.proposedDurationSeconds,
+          additionalDurationSeconds: review.additionalDurationSeconds,
+          estimatedSharedFarePaise: review.estimatedSharedFarePaise,
+          individualEstimatePaise: review.individualEstimatePaise,
+          hostDecision,
+          safetyReason: review.safetyReason,
+        });
+      }
 
-          const list = detourReviewsByRideId.get(request.ride_id) ?? [];
-          list.push({
-            studentId: request.student_id,
-            studentName:
-              detourNames.get(request.student_id) ?? "Passenger",
-            dropoffLocation: request.dropoff_location,
-            classification: preview.comparison.classification,
-            baselineDistanceMeters: preview.comparison.baselineDistanceMeters,
-            proposedDistanceMeters: preview.comparison.proposedDistanceMeters,
-            additionalDistanceMeters:
-              preview.comparison.additionalDistanceMeters,
-            baselineDurationSeconds: preview.comparison.baselineDurationSeconds,
-            proposedDurationSeconds: preview.comparison.proposedDurationSeconds,
-            additionalDurationSeconds:
-              preview.comparison.additionalDurationSeconds,
-            estimatedSharedFarePaise:
-              preview.comparison.participantFare.sharedFarePaise,
-            individualEstimatePaise:
-              preview.comparison.participantFare.bikeTaxiEstimatePaise,
-            hostDecision,
-            safetyReason: preview.comparison.safetyEvaluation.reason,
-          });
-          detourReviewsByRideId.set(request.ride_id, list);
-        })
-      );
+      if (items.length > 0) {
+        detourReviewsByRideId.set(rideId, items);
+      }
     }
   }
 

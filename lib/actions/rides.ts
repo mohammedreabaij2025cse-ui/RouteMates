@@ -6,6 +6,7 @@ import { isVerifiedCollegeStudent } from "@/lib/auth/student-verification";
 import { buildCreateRideRecord } from "@/lib/actions/create-ride-record";
 import { buildCreateJoinRequestRecord } from "@/lib/actions/create-join-request-record";
 import { executeReviseRideTotalFare } from "@/lib/actions/revise-ride-fare";
+import { executeManageDetourDecision } from "@/lib/actions/detour-decision";
 import {
   createGooglePlacesProvider,
   GooglePlacesProviderError,
@@ -1093,184 +1094,52 @@ export async function manageDetourDecision(
   _previousState: FareWorkflowState,
   formData: FormData
 ): Promise<FareWorkflowState> {
-  const rideId = getRideId(formData);
-  const studentIdResult = rideIdSchema.safeParse(formData.get("studentId"));
-  const decision = formData.get("decision");
-
-  if (
-    !rideId ||
-    !studentIdResult.success ||
-    (decision !== "approve" && decision !== "reject")
-  ) {
-    return { status: "error", message: "We couldn't identify this detour review." };
-  }
-
-  const studentId = studentIdResult.data;
   const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return {
-      status: "error",
-      message: "Please sign in before reviewing a detour.",
-    };
-  }
-  if (!isVerifiedCollegeStudent(user)) {
-    return {
-      status: "error",
-      message: "Only verified college students can review detours.",
-    };
-  }
 
-  const { data: snapshot, error: snapshotError } = await supabase.rpc(
-    "get_ride_fare_input_snapshot",
-    { p_ride_id: rideId }
-  );
-  if (snapshotError || !isRecord(snapshot)) {
-    if (snapshotError) {
-      logRideActionError("Failed to load detour snapshot:", snapshotError);
-    }
-    return {
-      status: "error",
-      message: snapshotError
-        ? mapFareRpcError(snapshotError.message, snapshotError.code)
-        : "We couldn't load this ride's route snapshot.",
-    };
-  }
+  return executeManageDetourDecision(formData, {
+    getAuthenticatedUser: async () => {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-  const routeRevision =
-    typeof snapshot.fare_revision === "number" ? snapshot.fare_revision : null;
-  const approvedRequests = Array.isArray(snapshot.approved_join_requests)
-    ? snapshot.approved_join_requests
-    : [];
-  const passengerRequest = approvedRequests.find(
-    (item): item is Record<string, unknown> =>
-      isRecord(item) && item.student_id === studentId
-  );
-
-  if (
-    routeRevision === null ||
-    !passengerRequest ||
-    typeof passengerRequest.dropoff_location !== "string"
-  ) {
-    return {
-      status: "error",
-      message: "The passenger's approved drop-off could not be verified.",
-    };
-  }
-
-  const estimateRupees = Number(passengerRequest.estimated_individual_fare);
-  const bikeTaxiEstimatePaise = Number.isFinite(estimateRupees)
-    ? Math.round(estimateRupees * 100)
-    : 0;
-  const dropoffPlaceId =
-    typeof passengerRequest.dropoff_place_id === "string" &&
-    passengerRequest.dropoff_place_id.trim()
-      ? passengerRequest.dropoff_place_id.trim()
-      : null;
-
-  const routeRateLimit = await enforceGoogleApiRateLimit(
-    supabase,
-    "routes_compute"
-  );
-  if (!routeRateLimit.allowed) {
-    return {
-      status: "error",
-      message: routeRateLimit.message,
-    };
-  }
-
-  const preview = await previewRideDetour({
-    rideId,
-    passengerId: studentId,
-    dropoffAddress: passengerRequest.dropoff_location,
-    dropoffPlaceId,
-    bikeTaxiEstimatePaise,
-    mode: "host",
-  });
-
-  if (!preview.success) {
-    return { status: "error", message: preview.message };
-  }
-
-  const { error: decideError } = await supabase.rpc(
-    "decide_ride_detour_review",
-    {
-      p_ride_id: rideId,
-      p_student_id: studentId,
-      p_route_revision: routeRevision,
-      p_decision: decision === "approve" ? "approved" : "rejected",
-      p_dropoff_location: passengerRequest.dropoff_location,
-      p_dropoff_place_id: dropoffPlaceId,
-      p_classification: preview.comparison.classification,
-      p_baseline_distance_meters: preview.comparison.baselineDistanceMeters,
-      p_proposed_distance_meters: preview.comparison.proposedDistanceMeters,
-      p_additional_distance_meters: preview.comparison.additionalDistanceMeters,
-      p_baseline_duration_seconds: preview.comparison.baselineDurationSeconds,
-      p_proposed_duration_seconds: preview.comparison.proposedDurationSeconds,
-      p_additional_duration_seconds: preview.comparison.additionalDurationSeconds,
-      p_estimated_shared_fare_paise:
-        preview.comparison.participantFare.sharedFarePaise,
-    }
-  );
-
-  if (decideError) {
-    logRideActionError("Failed to record host detour decision:", decideError);
-    return {
-      status: "error",
-      message: mapFareRpcError(decideError.message, decideError.code),
-    };
-  }
-
-  if (decision === "reject") {
-    revalidatePath("/my-rides");
-    return {
-      status: "success",
-      message:
-        "Detour rejected. The passenger has been notified to choose another drop-off or withdraw.",
-    };
-  }
-
-  const quoteRouteRateLimit = await enforceGoogleApiRateLimit(
-    supabase,
-    "routes_compute"
-  );
-  if (!quoteRouteRateLimit.allowed) {
-    return { status: "error", message: quoteRouteRateLimit.message };
-  }
-
-  const quoteResult = await calculateRideFareQuote(rideId);
-  if (quoteResult.success) {
-    const signedResult = createSignedFareQuoteBundle(
-      quoteResult.quote,
-      process.env.ROUTEMATES_FARE_QUOTE_HMAC_SECRET
-    );
-    if (signedResult.success) {
-      const { error: publishError } = await supabase.rpc(
-        "publish_ride_fare_quote_bundle",
-        {
-          p_payload_base64: signedResult.bundle.payloadBase64,
-          p_signature_hex: signedResult.bundle.signatureHex,
-        }
-      );
-      if (publishError) {
-        logRideActionError(
-          "Failed to publish fare quote after detour approval:",
-          publishError
-        );
+      if (authError || !user) {
+        return null;
       }
-    }
-  }
 
-  revalidatePath("/my-rides");
-  return {
-    status: "success",
-    message: quoteResult.success
-      ? "Detour approved and route-based fare quote recalculated."
-      : "Detour approved. Click Generate Fare Quote once all detours are approved.",
-  };
+      return {
+        id: user.id,
+        email: user.email,
+        emailConfirmed: Boolean(user.email_confirmed_at),
+      };
+    },
+    isVerifiedStudent: (user) =>
+      isVerifiedCollegeStudent({
+        email: user.email,
+        email_confirmed_at: user.emailConfirmed ? "confirmed" : null,
+      }),
+    getFareInputSnapshot: async (rideId) =>
+      supabase.rpc("get_ride_fare_input_snapshot", { p_ride_id: rideId }),
+    enforceRouteRateLimit: async () =>
+      enforceGoogleApiRateLimit(supabase, "routes_compute"),
+    previewHostDetour: async (input) =>
+      previewRideDetour({
+        ...input,
+        mode: "host",
+      }),
+    decideRideDetourRpc: async (params) =>
+      supabase.rpc("decide_ride_detour_review", params),
+    calculateRideFareQuote: async (rideId) => calculateRideFareQuote(rideId),
+    signFareQuoteBundle: (quote) =>
+      createSignedFareQuoteBundle(
+        quote,
+        process.env.ROUTEMATES_FARE_QUOTE_HMAC_SECRET
+      ),
+    publishQuoteBundleRpc: async (params) =>
+      supabase.rpc("publish_ride_fare_quote_bundle", params),
+    revalidateMyRides: () => revalidatePath("/my-rides"),
+    logError: logRideActionError,
+  });
 }
 
 export async function reviseRideTotalFare(

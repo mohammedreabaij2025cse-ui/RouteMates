@@ -794,6 +794,10 @@ async function calculateWithProvider(
   options?: {
     approvedDetourStudentIds?: ReadonlySet<string>;
     bypassHostApprovalCheck?: boolean;
+    targetPassengerId?: string;
+    onDetourEvaluated?: (info: {
+      reviewRequiredPassengerIds: ReadonlySet<string>;
+    }) => void;
   }
 ): Promise<RideFareQuoteResult> {
   const originRequestWaypoint: DrivingRouteWaypoint = {
@@ -1055,9 +1059,18 @@ async function calculateWithProvider(
   const reviewRequiredStops = orderedStops
     .map((stop, index) => ({ stop, ordinal: index + 1 }))
     .filter(({ stop }) => stop.requiresReview);
-  const isDetourRequired =
-    reviewRequiredStops.length > 0 ||
-    additionalDistanceMeters > maxCorridorDistanceMeters;
+  const reviewRequiredPassengerIds = new Set<string>();
+  for (const { stop } of reviewRequiredStops) {
+    for (const passenger of stop.passengers) {
+      reviewRequiredPassengerIds.add(passenger.id);
+    }
+  }
+  options?.onDetourEvaluated?.({ reviewRequiredPassengerIds });
+
+  const isDetourRequired = options?.targetPassengerId
+    ? reviewRequiredPassengerIds.has(options.targetPassengerId)
+    : reviewRequiredStops.length > 0 ||
+      additionalDistanceMeters > maxCorridorDistanceMeters;
   const classification: DetourClassification = !safetyEvaluation.withinSafetyLimits
     ? "safety_limit_exceeded"
     : isDetourRequired
@@ -1463,7 +1476,10 @@ export function createRideFareQuoteService(
           ride,
           mergedPassengers,
           fareRevision,
-          { bypassHostApprovalCheck: true }
+          {
+            bypassHostApprovalCheck: true,
+            targetPassengerId: candidatePassenger.id,
+          }
         );
         if (!quoteResult.success) {
           console.warn("Detour preview route/fare check failed:", {
@@ -1521,6 +1537,225 @@ export function createRideFareQuoteService(
         return failure(
           "FARE_CALCULATION_FAILED",
           "Detour preview failed unexpectedly. Please try again."
+        );
+      }
+    },
+
+    async evaluateHostDetourReviews(rideIdInput: unknown): Promise<
+      | {
+          success: true;
+          fareRevision: number;
+          reviews: Array<{
+            studentId: string;
+            dropoffLocation: string;
+            dropoffPlaceId: string | null;
+            classification: "detour_required" | "safety_limit_exceeded";
+            baselineDistanceMeters: number;
+            proposedDistanceMeters: number;
+            additionalDistanceMeters: number;
+            baselineDurationSeconds: number;
+            proposedDurationSeconds: number;
+            additionalDurationSeconds: number;
+            estimatedSharedFarePaise: number;
+            individualEstimatePaise: number;
+            safetyReason: string | null;
+          }>;
+        }
+      | { success: false; code: RideFareQuoteFailureCode; message: string }
+    > {
+      if (typeof window !== "undefined") {
+        return failure(
+          "SERVER_ONLY",
+          "Host detour reviews can only be evaluated on the server."
+        );
+      }
+      if (typeof rideIdInput !== "string" || !rideIdInput.trim()) {
+        return failure("INVALID_RIDE_ID", "A valid ride ID is required.");
+      }
+
+      const authenticated = await dependencies.dataSource.getAuthenticatedStudent();
+      if (authenticated.error) {
+        return failure(
+          "DATA_UNAVAILABLE",
+          "Your account could not be verified. Please try again."
+        );
+      }
+      const student = authenticated.data;
+      if (!student) {
+        return failure(
+          "AUTHENTICATION_REQUIRED",
+          "Please sign in before reviewing ride detours."
+        );
+      }
+      if (
+        !student.emailConfirmed ||
+        !student.email?.toLowerCase().endsWith(collegeEmailDomain)
+      ) {
+        return failure(
+          "COLLEGE_VERIFICATION_REQUIRED",
+          "Only verified college students can review ride detours."
+        );
+      }
+
+      const snapshotResult =
+        await dependencies.dataSource.getFareInputSnapshot(rideIdInput.trim());
+      if (snapshotResult.error) {
+        return classifySnapshotError(
+          "host_detour.snapshot_rpc",
+          snapshotResult.errorDetails
+        );
+      }
+      if (!isRecord(snapshotResult.data)) {
+        return failure(
+          "RIDE_UNAVAILABLE",
+          "This ride is unavailable or you are not authorized to view it."
+        );
+      }
+
+      const fareRevision = snapshotResult.data.fare_revision;
+      const ride = parseRide(snapshotResult.data.ride);
+      const activeMemberships = snapshotResult.data.active_members;
+      const approvedRequests = snapshotResult.data.approved_join_requests;
+      if (
+        typeof fareRevision !== "number" ||
+        !Number.isSafeInteger(fareRevision) ||
+        fareRevision < 1 ||
+        !Array.isArray(activeMemberships) ||
+        !Array.isArray(approvedRequests) ||
+        !ride
+      ) {
+        return failure(
+          "INVALID_RIDE_DATA",
+          "This ride is missing a valid fare input snapshot."
+        );
+      }
+      if (ride.hostId !== student.id) {
+        return failure(
+          "RIDE_UNAVAILABLE",
+          "Only the ride host can review passenger detours."
+        );
+      }
+      if (!eligibleRideStatuses.has(ride.status)) {
+        return failure(
+          "RIDE_NOT_ELIGIBLE",
+          "Detour reviews are only available for open or ready-to-depart rides."
+        );
+      }
+
+      const participants = buildPassengerRecords(
+        activeMemberships,
+        approvedRequests,
+        ride.hostId
+      );
+      if (!participants.success) {
+        return participants.result.success
+          ? failure("INVALID_PARTICIPANT_DATA", "Invalid participant data.")
+          : {
+              success: false,
+              code: participants.result.code,
+              message: participants.result.message,
+            };
+      }
+
+      if (participants.passengers.length === 0) {
+        return { success: true, fareRevision, reviews: [] };
+      }
+
+      let reviewRequiredPassengerIds: ReadonlySet<string> = new Set();
+      try {
+        const quoteResult = await calculateWithProvider(
+          dependencies,
+          ride,
+          participants.passengers,
+          fareRevision,
+          {
+            bypassHostApprovalCheck: true,
+            onDetourEvaluated: (info) => {
+              reviewRequiredPassengerIds = info.reviewRequiredPassengerIds;
+            },
+          }
+        );
+
+        if (!quoteResult.success) {
+          if (
+            quoteResult.code === "DETOUR_SAFETY_LIMIT_EXCEEDED" &&
+            quoteResult.detourMetrics
+          ) {
+            const metrics = quoteResult.detourMetrics;
+            const targetPassengers =
+              reviewRequiredPassengerIds.size > 0
+                ? participants.passengers.filter((p) =>
+                    reviewRequiredPassengerIds.has(p.id)
+                  )
+                : participants.passengers;
+
+            return {
+              success: true,
+              fareRevision,
+              reviews: targetPassengers.map((passenger) => ({
+                studentId: passenger.id,
+                dropoffLocation: passenger.dropoffAddress,
+                dropoffPlaceId: passenger.dropoffPlaceId,
+                classification: "safety_limit_exceeded" as const,
+                baselineDistanceMeters: metrics.baselineDistanceMeters,
+                proposedDistanceMeters: metrics.proposedDistanceMeters,
+                additionalDistanceMeters: metrics.additionalDistanceMeters,
+                baselineDurationSeconds: metrics.baselineDurationSeconds,
+                proposedDurationSeconds: metrics.proposedDurationSeconds,
+                additionalDurationSeconds: metrics.additionalDurationSeconds,
+                estimatedSharedFarePaise: 0,
+                individualEstimatePaise: passenger.bikeTaxiEstimatePaise,
+                safetyReason: quoteResult.message,
+              })),
+            };
+          }
+          return {
+            success: false,
+            code: quoteResult.code,
+            message: quoteResult.message,
+          };
+        }
+
+        const metrics = quoteResult.quote.detourMetrics;
+        if (!metrics) {
+          return { success: true, fareRevision, reviews: [] };
+        }
+
+        const participantFareById = new Map(
+          quoteResult.quote.participants.map((p) => [p.participantId, p] as const)
+        );
+        const reviews = participants.passengers
+          .filter((passenger) => reviewRequiredPassengerIds.has(passenger.id))
+          .map((passenger) => {
+            const participantFare = participantFareById.get(passenger.id);
+            return {
+              studentId: passenger.id,
+              dropoffLocation: passenger.dropoffAddress,
+              dropoffPlaceId: passenger.dropoffPlaceId,
+              classification: "detour_required" as const,
+              baselineDistanceMeters: metrics.baselineDistanceMeters,
+              proposedDistanceMeters: metrics.proposedDistanceMeters,
+              additionalDistanceMeters: metrics.additionalDistanceMeters,
+              baselineDurationSeconds: metrics.baselineDurationSeconds,
+              proposedDurationSeconds: metrics.proposedDurationSeconds,
+              additionalDurationSeconds: metrics.additionalDurationSeconds,
+              estimatedSharedFarePaise: participantFare?.sharedFarePaise ?? 0,
+              individualEstimatePaise: passenger.bikeTaxiEstimatePaise,
+              safetyReason: metrics.safetyEvaluation.reason,
+            };
+          });
+
+        return { success: true, fareRevision, reviews };
+      } catch (error) {
+        if (error instanceof GoogleRoutesProviderError) {
+          return mapRoutingError(error);
+        }
+        console.error("Unexpected host detour review evaluation failure:", {
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
+        return failure(
+          "FARE_CALCULATION_FAILED",
+          "Detour reviews could not be evaluated. Please try again."
         );
       }
     },
@@ -1640,4 +1875,24 @@ export async function previewRideDetour(input: {
     routingProvider: createCachedGoogleRoutesProvider(),
   });
   return service.previewDetour(input);
+}
+
+export async function evaluateRideHostDetourReviews(rideId: string) {
+  if (typeof window !== "undefined") {
+    return failure(
+      "SERVER_ONLY",
+      "Host detour reviews can only be evaluated on the server."
+    );
+  }
+
+  const { createClient } = await import("../supabase/server.ts");
+  const supabase = await createClient();
+  const service = createRideFareQuoteService({
+    dataSource: createSupabaseDataSource(
+      supabase,
+      "get_ride_fare_input_snapshot"
+    ),
+    routingProvider: createCachedGoogleRoutesProvider(),
+  });
+  return service.evaluateHostDetourReviews(rideId);
 }

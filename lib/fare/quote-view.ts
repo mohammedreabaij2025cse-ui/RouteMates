@@ -240,6 +240,16 @@ export function mapFareRpcError(
   if (/mandatory detour safety limits/i.test(message)) {
     return "A passenger drop-off exceeds mandatory detour safety limits and cannot proceed.";
   }
+  if (/along-the-way drop-offs do not require/i.test(message)) {
+    return "This passenger's drop-off is along the route and does not require detour approval.";
+  }
+  if (
+    /already been (approved|rejected)|conflicting detour decision/i.test(
+      message
+    )
+  ) {
+    return "A detour decision has already been recorded for this route revision. Please refresh.";
+  }
   if (/host detour approvals/i.test(message)) {
     return "Every required passenger detour must be approved by the host before starting.";
   }
