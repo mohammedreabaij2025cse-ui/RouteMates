@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildHostDetourReviewItems,
   canStartRideWithQuote,
   classifyFareAffordability,
   defaultFareDisplayTolerancePaise,
@@ -9,6 +10,7 @@ import {
   isFareConsentRequired,
   mapFareRpcError,
   parseFareQuoteView,
+  resolveCurrentQuoteRevision,
 } from "./quote-view.ts";
 
 test("requires explicit consent only when shared fare exceeds the estimate", () => {
@@ -181,4 +183,136 @@ test("classifyFareAffordability handles lower, equal, 1-paisa, within-tolerance,
   assert.equal(classifyFareAffordability(10_000, undefined), null);
   assert.equal(classifyFareAffordability(10_000, -100), null);
   assert.equal(classifyFareAffordability(10_000, Number.NaN), null);
+});
+
+test("resolveCurrentQuoteRevision ignores stale and expired quotes and accepts only current quotes", () => {
+  assert.equal(
+    resolveCurrentQuoteRevision({ status: "stale", fareRevision: 1 }),
+    null
+  );
+  assert.equal(
+    resolveCurrentQuoteRevision({ status: "expired", fareRevision: 1 }),
+    null
+  );
+  assert.equal(resolveCurrentQuoteRevision(null), null);
+  assert.equal(
+    resolveCurrentQuoteRevision({ status: "current", fareRevision: 3 }),
+    3
+  );
+});
+
+test("buildHostDetourReviewItems hides approved cards when old quote is stale or expired and preserves pending/isolated reviews", () => {
+  const baseEval = {
+    studentId: "student-iyyap",
+    dropoffLocation: "Moovendhar Nagar, Iyyappanthangal",
+    dropoffPlaceId: "place-iyyap",
+    classification: "detour_required" as const,
+    baselineDistanceMeters: 30_400,
+    proposedDistanceMeters: 32_400,
+    additionalDistanceMeters: 2_000,
+    baselineDurationSeconds: 3780,
+    proposedDurationSeconds: 4080,
+    additionalDurationSeconds: 300,
+    estimatedSharedFarePaise: 14_000,
+    individualEstimatePaise: 14_000,
+    safetyReason: null,
+  };
+  const studentNamesById = new Map([
+    ["student-iyyap", "Iyyap Passenger"],
+    ["student-other", "Other Passenger"],
+  ]);
+
+  // 1 & 2. Old quote revision 1 is stale or expired, current authoritative revision is 2, approval exists at revision 2 -> card disappears.
+  assert.equal(
+    resolveCurrentQuoteRevision({ status: "stale", fareRevision: 1 }),
+    null
+  );
+  assert.equal(
+    resolveCurrentQuoteRevision({ status: "expired", fareRevision: 1 }),
+    null
+  );
+  const approvedAtRev2 = buildHostDetourReviewItems({
+    rideId: "ride-1",
+    authoritativeRevision: 2,
+    evaluatedReviews: [baseEval],
+    persistedReviews: [
+      {
+        ride_id: "ride-1",
+        student_id: "student-iyyap",
+        route_revision: 2,
+        dropoff_location: "Moovendhar Nagar, Iyyappanthangal",
+        dropoff_place_id: "place-iyyap",
+        host_decision: "approved",
+      },
+    ],
+    studentNamesById,
+  });
+  assert.deepEqual(approvedAtRev2, []);
+
+  // 3. Genuine pending approval for current revision 2 (even if an old approval existed at revision 1) -> card remains.
+  const pendingAtRev2 = buildHostDetourReviewItems({
+    rideId: "ride-1",
+    authoritativeRevision: 2,
+    evaluatedReviews: [baseEval],
+    persistedReviews: [
+      {
+        ride_id: "ride-1",
+        student_id: "student-iyyap",
+        route_revision: 1,
+        dropoff_location: "Moovendhar Nagar, Iyyappanthangal",
+        dropoff_place_id: "place-iyyap",
+        host_decision: "approved",
+      },
+    ],
+    studentNamesById,
+  });
+  assert.equal(pendingAtRev2.length, 1);
+  assert.equal(pendingAtRev2[0].hostDecision, "pending");
+
+  // 4 & 5 & 6. Multiple passengers with different destinations: approving one hides only their card while keeping the other pending.
+  const secondEval = {
+    ...baseEval,
+    studentId: "student-other",
+    dropoffLocation: "Ambattur, Chennai",
+    dropoffPlaceId: "place-ambattur",
+  };
+  const isolated = buildHostDetourReviewItems({
+    rideId: "ride-1",
+    authoritativeRevision: 2,
+    evaluatedReviews: [baseEval, secondEval],
+    persistedReviews: [
+      {
+        ride_id: "ride-1",
+        student_id: "student-iyyap",
+        route_revision: 2,
+        dropoff_location: "Moovendhar Nagar, Iyyappanthangal",
+        dropoff_place_id: "place-iyyap",
+        host_decision: "approved",
+      },
+    ],
+    studentNamesById,
+  });
+  assert.equal(isolated.length, 1);
+  assert.equal(isolated[0].studentId, "student-other");
+  assert.equal(isolated[0].hostDecision, "pending");
+
+  // Drop-off mismatch (different place ID) does not match stale approval.
+  const mismatchedPlace = buildHostDetourReviewItems({
+    rideId: "ride-1",
+    authoritativeRevision: 2,
+    evaluatedReviews: [baseEval],
+    persistedReviews: [
+      {
+        ride_id: "ride-1",
+        student_id: "student-iyyap",
+        route_revision: 2,
+        dropoff_location: "Moovendhar Nagar, Iyyappanthangal",
+        dropoff_place_id: "place-different",
+        host_decision: "approved",
+      },
+    ],
+    studentNamesById,
+  });
+  assert.equal(mismatchedPlace.length, 1);
+  assert.equal(mismatchedPlace[0].hostDecision, "pending");
 });

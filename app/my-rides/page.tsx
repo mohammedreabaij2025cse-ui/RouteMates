@@ -16,8 +16,10 @@ import {
 } from "@/app/components/ui";
 import { LocalDepartureTime } from "@/app/find-rides/local-departure-time";
 import {
+  buildHostDetourReviewItems,
   formatSupabaseError,
   parseFareQuoteView,
+  resolveCurrentQuoteRevision,
   type FareQuoteView,
 } from "@/lib/fare/quote-view";
 import { CancelRideButton } from "./cancel-ride-button";
@@ -450,9 +452,11 @@ async function MyRidesContent() {
   );
   await Promise.all(
     hostedRidesNeedingRevision.map(async (ride) => {
-      const existingQuoteRevision = fareQuotesByRideId.get(ride.id)?.quote?.fareRevision;
-      if (typeof existingQuoteRevision === "number") {
-        hostedRevisionByRideId.set(ride.id, existingQuoteRevision);
+      const currentQuoteRevision = resolveCurrentQuoteRevision(
+        fareQuotesByRideId.get(ride.id)?.quote
+      );
+      if (currentQuoteRevision !== null) {
+        hostedRevisionByRideId.set(ride.id, currentQuoteRevision);
         return;
       }
       const { data: snapshot } = await supabase.rpc(
@@ -520,67 +524,13 @@ async function MyRidesContent() {
         continue;
       }
 
-      const currentRevision =
-        hostedRevisionByRideId.get(rideId) ?? evaluation.fareRevision;
-      const items: HostDetourReviewItem[] = [];
-
-      for (const review of evaluation.reviews) {
-        if (review.classification === "safety_limit_exceeded") {
-          items.push({
-            studentId: review.studentId,
-            studentName: detourNames.get(review.studentId) ?? "Passenger",
-            dropoffLocation: review.dropoffLocation,
-            classification: "safety_limit_exceeded",
-            baselineDistanceMeters: review.baselineDistanceMeters,
-            proposedDistanceMeters: review.proposedDistanceMeters,
-            additionalDistanceMeters: review.additionalDistanceMeters,
-            baselineDurationSeconds: review.baselineDurationSeconds,
-            proposedDurationSeconds: review.proposedDurationSeconds,
-            additionalDurationSeconds: review.additionalDurationSeconds,
-            estimatedSharedFarePaise: 0,
-            individualEstimatePaise: review.individualEstimatePaise,
-            hostDecision: "pending",
-            safetyReason: review.safetyReason,
-          });
-          continue;
-        }
-
-        const existingReview = (persistedReviews ?? []).find(
-          (persisted) =>
-            persisted.ride_id === rideId &&
-            persisted.student_id === review.studentId &&
-            persisted.route_revision === currentRevision &&
-            persisted.dropoff_location === review.dropoffLocation &&
-            (persisted.dropoff_place_id ?? null) ===
-              (review.dropoffPlaceId ?? null)
-        );
-        const hostDecision =
-          existingReview?.host_decision === "approved" ||
-          existingReview?.host_decision === "rejected"
-            ? existingReview.host_decision
-            : "pending";
-
-        if (hostDecision === "approved") {
-          continue;
-        }
-
-        items.push({
-          studentId: review.studentId,
-          studentName: detourNames.get(review.studentId) ?? "Passenger",
-          dropoffLocation: review.dropoffLocation,
-          classification: "detour_required",
-          baselineDistanceMeters: review.baselineDistanceMeters,
-          proposedDistanceMeters: review.proposedDistanceMeters,
-          additionalDistanceMeters: review.additionalDistanceMeters,
-          baselineDurationSeconds: review.baselineDurationSeconds,
-          proposedDurationSeconds: review.proposedDurationSeconds,
-          additionalDurationSeconds: review.additionalDurationSeconds,
-          estimatedSharedFarePaise: review.estimatedSharedFarePaise,
-          individualEstimatePaise: review.individualEstimatePaise,
-          hostDecision,
-          safetyReason: review.safetyReason,
-        });
-      }
+      const items = buildHostDetourReviewItems({
+        rideId,
+        authoritativeRevision: evaluation.fareRevision,
+        evaluatedReviews: evaluation.reviews,
+        persistedReviews: persistedReviews ?? [],
+        studentNamesById: detourNames,
+      });
 
       if (items.length > 0) {
         detourReviewsByRideId.set(rideId, items);

@@ -285,3 +285,134 @@ export function mapFareRpcError(
   }
   return "We couldn't complete this fare action. Please try again.";
 }
+
+export interface EvaluatedHostDetourReviewInput {
+  studentId: string;
+  dropoffLocation: string;
+  dropoffPlaceId: string | null;
+  classification: "detour_required" | "safety_limit_exceeded";
+  baselineDistanceMeters: number;
+  proposedDistanceMeters: number;
+  additionalDistanceMeters: number;
+  baselineDurationSeconds: number;
+  proposedDurationSeconds: number;
+  additionalDurationSeconds: number;
+  estimatedSharedFarePaise: number;
+  individualEstimatePaise: number;
+  safetyReason: string | null;
+}
+
+export interface PersistedDetourReviewRow {
+  ride_id: string;
+  student_id: string;
+  route_revision: number;
+  dropoff_location: string;
+  dropoff_place_id: string | null;
+  host_decision: string | null;
+}
+
+/**
+ * Returns the quote's fare revision only when the quote is current;
+ * stale or expired quotes must not mask a newer route revision.
+ */
+export function resolveCurrentQuoteRevision(
+  quote: Pick<FareQuoteView, "status" | "fareRevision"> | null | undefined
+): number | null {
+  if (
+    quote &&
+    quote.status === "current" &&
+    typeof quote.fareRevision === "number"
+  ) {
+    return quote.fareRevision;
+  }
+  return null;
+}
+
+/**
+ * Builds pending/rejected host detour review cards using the authoritative route revision
+ * from the evaluation snapshot, hiding items already approved for that exact revision and drop-off.
+ */
+export function buildHostDetourReviewItems(params: {
+  rideId: string;
+  authoritativeRevision: number;
+  evaluatedReviews: readonly EvaluatedHostDetourReviewInput[];
+  persistedReviews: readonly PersistedDetourReviewRow[];
+  studentNamesById: ReadonlyMap<string, string>;
+}) {
+  const items: Array<{
+    studentId: string;
+    studentName: string;
+    dropoffLocation: string;
+    classification: "detour_required" | "safety_limit_exceeded";
+    baselineDistanceMeters: number;
+    proposedDistanceMeters: number;
+    additionalDistanceMeters: number;
+    baselineDurationSeconds: number;
+    proposedDurationSeconds: number;
+    additionalDurationSeconds: number;
+    estimatedSharedFarePaise: number;
+    individualEstimatePaise: number;
+    hostDecision: "pending" | "approved" | "rejected";
+    safetyReason: string | null;
+  }> = [];
+
+  for (const review of params.evaluatedReviews) {
+    if (review.classification === "safety_limit_exceeded") {
+      items.push({
+        studentId: review.studentId,
+        studentName: params.studentNamesById.get(review.studentId) ?? "Passenger",
+        dropoffLocation: review.dropoffLocation,
+        classification: "safety_limit_exceeded",
+        baselineDistanceMeters: review.baselineDistanceMeters,
+        proposedDistanceMeters: review.proposedDistanceMeters,
+        additionalDistanceMeters: review.additionalDistanceMeters,
+        baselineDurationSeconds: review.baselineDurationSeconds,
+        proposedDurationSeconds: review.proposedDurationSeconds,
+        additionalDurationSeconds: review.additionalDurationSeconds,
+        estimatedSharedFarePaise: 0,
+        individualEstimatePaise: review.individualEstimatePaise,
+        hostDecision: "pending",
+        safetyReason: review.safetyReason,
+      });
+      continue;
+    }
+
+    const existingReview = params.persistedReviews.find(
+      (persisted) =>
+        persisted.ride_id === params.rideId &&
+        persisted.student_id === review.studentId &&
+        persisted.route_revision === params.authoritativeRevision &&
+        persisted.dropoff_location === review.dropoffLocation &&
+        (persisted.dropoff_place_id ?? null) === (review.dropoffPlaceId ?? null)
+    );
+
+    const hostDecision =
+      existingReview?.host_decision === "approved" ||
+      existingReview?.host_decision === "rejected"
+        ? existingReview.host_decision
+        : "pending";
+
+    if (hostDecision === "approved") {
+      continue;
+    }
+
+    items.push({
+      studentId: review.studentId,
+      studentName: params.studentNamesById.get(review.studentId) ?? "Passenger",
+      dropoffLocation: review.dropoffLocation,
+      classification: "detour_required",
+      baselineDistanceMeters: review.baselineDistanceMeters,
+      proposedDistanceMeters: review.proposedDistanceMeters,
+      additionalDistanceMeters: review.additionalDistanceMeters,
+      baselineDurationSeconds: review.baselineDurationSeconds,
+      proposedDurationSeconds: review.proposedDurationSeconds,
+      additionalDurationSeconds: review.additionalDurationSeconds,
+      estimatedSharedFarePaise: review.estimatedSharedFarePaise,
+      individualEstimatePaise: review.individualEstimatePaise,
+      hostDecision,
+      safetyReason: review.safetyReason,
+    });
+  }
+
+  return items;
+}
